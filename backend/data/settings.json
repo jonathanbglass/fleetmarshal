@@ -1,0 +1,316 @@
+[
+    {
+        "id": "iam-1",
+        "category": "IAM",
+        "name": "Avoid Root User Usage",
+        "description": "The root user has full access to all resources and should not be used for daily tasks.",
+        "severity": "Critical",
+        "reference": "CIS AWS Foundations 1.1",
+        "docUrl": "https://docs.aws.amazon.com/organizations/latest/userguide/best-practices_member-accounts.html#bp_root-user"
+    },
+    {
+        "id": "iam-2",
+        "category": "IAM",
+        "name": "MFA on Root Account",
+        "description": "Multi-factor authentication (MFA) must be enabled on the root account to prevent unauthorized takeover.",
+        "severity": "Critical",
+        "reference": "CIS AWS Foundations 1.2"
+    },
+    {
+        "id": "iam-3",
+        "category": "IAM",
+        "name": "MFA for IAM Users",
+        "description": "MFA should be enabled for all IAM users with console access.",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 1.2"
+    },
+    {
+        "id": "logging-1",
+        "category": "Logging",
+        "name": "CloudTrail Enabled in All Regions",
+        "description": "CloudTrail must be enabled and configured to log to a central S3 bucket in all regions.",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 2.1"
+    },
+    {
+        "id": "logging-2",
+        "category": "Logging",
+        "name": "CloudTrail Log File Validation",
+        "description": "Validation ensures the integrity of CloudTrail logs and detects any tampering.",
+        "severity": "Medium",
+        "reference": "CIS AWS Foundations 2.2"
+    },
+    {
+        "id": "storage-1",
+        "category": "Storage",
+        "name": "Block Public Access for S3 Buckets",
+        "description": "S3 buckets should not be publicly accessible unless explicitly required.",
+        "severity": "High",
+        "reference": "AWS Well-Architected Security Pillar"
+    },
+    {
+        "id": "storage-2",
+        "category": "Storage",
+        "name": "S3 Bucket Encryption",
+        "description": "All S3 buckets must have server-side encryption enabled (SSE-S3 or SSE-KMS).",
+        "severity": "Medium",
+        "reference": "PCI DSS 3.4"
+    },
+    {
+        "id": "network-1",
+        "category": "Network",
+        "name": "No Default VPCs",
+        "description": "Default VPCs should be deleted to prevent accidental deployment of resources in public subnets.",
+        "severity": "Medium",
+        "reference": "CIS AWS Foundations 4.3"
+    },
+    {
+        "id": "network-2",
+        "category": "Network",
+        "name": "Restrict SSH (Port 22)",
+        "description": "Security groups should not allow unrestricted ingress on port 22 (0.0.0.0/0).",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 4.1"
+    },
+    {
+        "id": "network-3",
+        "category": "Network",
+        "name": "Restrict RDP (Port 3389)",
+        "description": "Security groups should not allow unrestricted ingress on port 3389 (0.0.0.0/0).",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 4.2"
+    },
+    {
+        "id": "db-1",
+        "category": "Database",
+        "name": "DynamoDB PITR Enabled",
+        "description": "Point-in-time recovery should be enabled for critical DynamoDB tables.",
+        "severity": "Medium",
+        "reference": "PCI DSS 10.5"
+    },
+    {
+        "id": "iam-4",
+        "category": "IAM",
+        "name": "Rotate Access Keys (90 Days)",
+        "description": "IAM user access keys should be rotated every 90 days or less.",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 1.4"
+    },
+    {
+        "id": "iam-5",
+        "category": "IAM",
+        "name": "Password Policy Uppercase",
+        "description": "IAM password policy must require at least one uppercase letter.",
+        "severity": "Medium",
+        "reference": "CIS AWS Foundations 1.5"
+    },
+    {
+        "id": "logging-3",
+        "category": "Logging",
+        "name": "S3 Access Logging for CloudTrail",
+        "description": "The S3 bucket used for CloudTrail logs must have server access logging enabled.",
+        "severity": "Low",
+        "reference": "CIS AWS Foundations 2.6"
+    },
+    {
+        "id": "monitor-1",
+        "category": "Monitoring",
+        "name": "Alarm for Unauthorized Calls",
+        "description": "A log metric filter and alarm must exist for unauthorized API calls.",
+        "severity": "Low",
+        "reference": "CIS AWS Foundations 3.1"
+    },
+    {
+        "id": "storage-3",
+        "category": "Storage",
+        "name": "EBS Volume Encryption",
+        "description": "All new EBS volumes must be encrypted by default.",
+        "severity": "High",
+        "reference": "PCI DSS 3.6"
+    },
+    {
+        "id": "bedrock-1",
+        "category": "AI Security",
+        "name": "Bedrock Model Invocation Logging",
+        "description": "Ensure Amazon Bedrock model invocation logging is enabled to preserve audit trails of prompt inputs and model responses.",
+        "severity": "Medium",
+        "reference": "AWS Security Best Practices"
+    },
+    {
+        "id": "bedrock-2",
+        "category": "AI Security",
+        "name": "Bedrock Guardrails Configured",
+        "description": "Ensure Amazon Bedrock guardrails are configured in AWS accounts to filter harmful content and protect sensitive data.",
+        "severity": "High",
+        "reference": "AWS Security Best Practices"
+    },
+    {
+        "id": "bedrock-3",
+        "category": "AI Security",
+        "name": "Bedrock Organization Governance",
+        "description": "Ensure Bedrock guardrails are enforced centrally at the AWS Organizations level via BEDROCK_POLICY or Service Control Policies.",
+        "severity": "Critical",
+        "reference": "AWS Security Best Practices"
+    },
+    {
+        "id": "bedrock-4",
+        "category": "AI Security",
+        "name": "AI Services Opt-out Policy Enforced",
+        "description": "Ensure AWS Organizations AI services opt-out policies are enabled and attached to the organization root, opting out of AI model training.",
+        "severity": "High",
+        "reference": "AWS Organizations Best Practices"
+    },
+    {
+        "id": "iam-6",
+        "category": "IAM",
+        "name": "STS Global Endpoint Tokens v2",
+        "description": "IAM Security Token Service global-endpoint session tokens must use version 2 so temporary credentials work in all AWS Regions (including opt-in Regions).",
+        "severity": "Medium",
+        "reference": "AWS IAM Best Practices",
+        "docUrl": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_temp_enable-regions.html"
+    },
+    {
+        "id": "compute-1",
+        "category": "Compute",
+        "name": "Require IMDSv2 on EC2",
+        "description": "EC2 Instance Metadata Service must require session tokens (IMDSv2). Account-level defaults should set HttpTokens=required, and running instances must not allow IMDSv1.",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 5.6 / Security Hub EC2.8",
+        "docUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html"
+    },
+    {
+        "id": "monitor-2",
+        "category": "Monitoring",
+        "name": "GuardDuty Enabled",
+        "description": "Amazon GuardDuty should be enabled in the account to detect threats using CloudTrail, VPC Flow Logs, and DNS logs.",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 4.15 / AWS FSBP GuardDuty.1",
+        "docUrl": "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_settingup.html"
+    },
+    {
+        "id": "monitor-3",
+        "category": "Monitoring",
+        "name": "Security Hub with CIS Standard",
+        "description": "AWS Security Hub should be enabled and subscribed to the CIS AWS Foundations Benchmark standard for continuous compliance findings.",
+        "severity": "High",
+        "reference": "CIS AWS Foundations / AWS FSBP SecurityHub.1",
+        "docUrl": "https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-standards-cis-aws.html"
+    },
+    {
+        "id": "logging-4",
+        "category": "Logging",
+        "name": "AWS Config Recorder Enabled",
+        "description": "AWS Config configuration recorder should exist and be recording to track resource configuration changes.",
+        "severity": "High",
+        "reference": "CIS AWS Foundations 3.5 / AWS FSBP Config.1",
+        "docUrl": "https://docs.aws.amazon.com/config/latest/developerguide/gs-cli-subscribe.html"
+    },
+    {
+        "id": "org-1",
+        "category": "Organizations",
+        "name": "Restrict Regions via SCP",
+        "description": "An Organization SCP should deny API actions outside an approved AWS Region allowlist (global services excepted).",
+        "severity": "High",
+        "reference": "AWS Organizations Best Practices / Well-Architected Security",
+        "docUrl": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_general.html"
+    },
+    {
+        "id": "org-2",
+        "category": "Organizations",
+        "name": "Protect Org Membership & Security Services",
+        "description": "An Organization SCP should deny leaving the organization and deny disabling core security services (CloudTrail, Config, GuardDuty, Security Hub).",
+        "severity": "Critical",
+        "reference": "AWS Organizations Best Practices / CIS preventative controls",
+        "docUrl": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html"
+    },
+    {
+        "id": "iam-7",
+        "category": "IAM",
+        "name": "Root Hardware MFA",
+        "description": "The root user must use a hardware MFA device (not only virtual MFA), per the tightened CIS AWS Foundations Benchmark guidance.",
+        "severity": "Critical",
+        "reference": "CIS AWS Foundations 1.6 / Security Hub IAM.6",
+        "docUrl": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_enable_virtual.html"
+    },
+    {
+        "id": "iam-8",
+        "category": "IAM",
+        "name": "No Long-Lived IAM Users",
+        "description": "Accounts should not rely on long-lived IAM users with console passwords or access keys; prefer AWS IAM Identity Center (SSO).",
+        "severity": "High",
+        "reference": "CIS AWS Foundations / IAM Identity Center best practices",
+        "docUrl": "https://docs.aws.amazon.com/singlesignon/latest/userguide/what-is.html"
+    },
+    {
+        "id": "monitor-4",
+        "category": "Monitoring",
+        "name": "IAM Access Analyzer Enabled",
+        "description": "IAM Access Analyzer should be enabled to detect resources shared with external principals.",
+        "severity": "High",
+        "reference": "AWS FSBP IAM.20 / Well-Architected Security",
+        "docUrl": "https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html"
+    },
+    {
+        "id": "storage-4",
+        "category": "Storage",
+        "name": "Block Public AMI & EBS Snapshot Sharing",
+        "description": "Account-level EC2 settings should block public sharing of AMIs and EBS snapshots.",
+        "severity": "High",
+        "reference": "AWS FSBP EC2.1 / EC2.192 / CIS public resource controls",
+        "docUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/block-public-access-to-amis.html"
+    },
+    {
+        "id": "db-2",
+        "category": "Database",
+        "name": "RDS Not Publicly Accessible",
+        "description": "RDS DB instances must not be publicly accessible.",
+        "severity": "Critical",
+        "reference": "CIS AWS Foundations 2.3.3 / AWS FSBP RDS.2",
+        "docUrl": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_VPC.WorkingWithRDSInstanceinaVPC.html"
+    },
+    {
+        "id": "compute-2",
+        "category": "Compute",
+        "name": "IMDS Hop Limit \u2264 1",
+        "description": "EC2 instance metadata hop limit should be \u2264 1 for non-container hosts (container hosts commonly use 2).",
+        "severity": "Medium",
+        "reference": "AWS FSBP EC2.8 / IMDSv2 hardening guidance",
+        "docUrl": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html"
+    },
+    {
+        "id": "account-1",
+        "category": "Account",
+        "name": "Security Alternate Contact",
+        "description": "Each account should have an alternate SECURITY contact configured (CIS Account.1).",
+        "severity": "Medium",
+        "reference": "CIS AWS Foundations Account.1",
+        "docUrl": "https://docs.aws.amazon.com/accounts/latest/reference/manage-acct-update-contact-alternate.html"
+    },
+    {
+        "id": "org-3",
+        "category": "Organizations",
+        "name": "Mandatory Cost Allocation Tags",
+        "description": "An Organizations tag policy should enforce required cost-allocation tags (e.g. Environment, Owner, CostCenter).",
+        "severity": "Medium",
+        "reference": "AWS Organizations Tag Policies / Cost Allocation Tags",
+        "docUrl": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_tag-policies.html"
+    },
+    {
+        "id": "logging-5",
+        "category": "Logging",
+        "name": "Centralized Log Archive Trail",
+        "description": "CloudTrail (and preferably Config) should deliver to a dedicated Log Archive account following the Control Tower pattern.",
+        "severity": "High",
+        "reference": "AWS Control Tower Log Archive / CIS multi-account logging",
+        "docUrl": "https://docs.aws.amazon.com/controltower/latest/userguide/how-control-tower-works.html"
+    },
+    {
+        "id": "org-4",
+        "category": "Organizations",
+        "name": "Deny IAM User Credentials via SCP",
+        "description": "An SCP should deny creating IAM user console passwords and access keys (prefer Identity Center) for production OUs.",
+        "severity": "High",
+        "reference": "AWS Organizations SCPs / CIS identity direction of travel",
+        "docUrl": "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_examples_iam.html"
+    }
+]

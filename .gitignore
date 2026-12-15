@@ -1,0 +1,64 @@
+# General
+.DS_Store
+.idea
+.vscode
+*.log
+*.swp
+
+# Python / Backend
+backend/__pycache__/
+backend/venv/
+backend/.serverless/
+backend/.pytest_cache/
+*.pyc
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# AWS / Serverless
+.aws-sam/
+cdk.out/
+
+# Terraform / OpenTofu
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.auto.tfvars
+infra/build/
+infra/terraform.tfvars
+infra/backend.hcl
+infra/bootstrap/terraform.tfvars
+
+# Credentials & secrets
+credentials/
+.env
+.env.*
+*.pem
+*.key
+
+# Local scratch and one-off AWS dumps
+backend/test_output.txt
+fix_issue_message.txt
+streams.json
+*.tfvars
+*.auto.tfvars
+override.tf
+crash.log
+crash.*.log
+
+# Test / debug artifacts
+expr.json
+payload.json
+response.json
+getresults.json
+backend/mock_state.json
+backend/adoption_plans.json
+backend/terraform_repos.json
+orgadopt-plan.json
+orgadopt-plan-report.md
+orgadopt-plan-report.json

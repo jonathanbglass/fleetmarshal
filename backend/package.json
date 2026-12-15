@@ -1,0 +1,11 @@
+{
+  "name": "fleetmarshal-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lambda packaging and the local API runner",
+  "scripts": {
+    "package": "bash ../infra/scripts/package_lambda.sh",
+    "offline": "python3 local_api.py"
+  },
+  "license": "Apache-2.0"
+}

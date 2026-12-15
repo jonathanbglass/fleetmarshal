@@ -1,0 +1,1 @@
+[{"connectionId": "629b18d4-aae1-4520-8ced-10b14f9dc3e5", "scanId": "ec277f9c-485e-4cc4-9baa-1f256958f8cd", "timestamp": 1765677296, "score": 66, "details": [{"id": "1", "status": "Compliant"}, {"id": "2", "status": "Compliant"}, {"id": "3", "status": "Non-Compliant"}]}, {"connectionId": "conn-test", "scanId": "scan-123", "timestamp": 1234567890, "score": 100, "details": []}]

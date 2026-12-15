@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  FleetMarshal CloudFront Edge Functions
+  Deploys SPA Router (viewer-request) and Security Headers (viewer-response)
+  CloudFront Functions for the FleetMarshal distribution.
+
+Resources:
+  # ──────────────────────────────────────────────
+  # CloudFront Function: SPA Router
+  # Runs on viewer-request to rewrite SPA routes
+  # to /index.html for React Router compatibility.
+  # ──────────────────────────────────────────────
+  SpaRouterFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: fleetmarshal-spa-router
+      AutoPublish: true
+      FunctionConfig:
+        Comment: "Rewrites SPA client-side routes to /index.html"
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+            var request = event.request;
+            var uri = request.uri;
+
+            // If the URI has a file extension, it's a real asset — pass through
+            if (uri.includes('.')) {
+                return request;
+            }
+
+            // If the URI is exactly '/', pass through (DefaultRootObject handles it)
+            if (uri === '/') {
+                return request;
+            }
+
+            // Everything else is a client-side route — rewrite to /index.html
+            request.uri = '/index.html';
+            return request;
+        }
+
+  # ──────────────────────────────────────────────
+  # CloudFront Function: Security Headers
+  # Runs on viewer-response to inject hardened
+  # HTTP security headers on every response.
+  # ──────────────────────────────────────────────
+  SecurityHeadersFunction:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: fleetmarshal-security-headers
+      AutoPublish: true
+      FunctionConfig:
+        Comment: "Injects hardened HTTP security headers"
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+            var response = event.response;
+            var headers = response.headers;
+
+            // HSTS — enforce HTTPS for 2 years, include subdomains, allow preload list
+            headers['strict-transport-security'] = {
+                value: 'max-age=63072000; includeSubDomains; preload'
+            };
+
+            // Content-Security-Policy
+            headers['content-security-policy'] = {
+                value: "default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.googletagmanager.com; font-src 'self'; connect-src 'self' https://YOUR_API_ID.execute-api.us-east-1.amazonaws.com https://cognito-idp.us-east-1.amazonaws.com https://*.amazoncognito.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src https://www.googletagmanager.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://*.amazoncognito.com"
+            };
+
+            // Prevent MIME-type sniffing
+            headers['x-content-type-options'] = { value: 'nosniff' };
+
+            // Prevent clickjacking
+            headers['x-frame-options'] = { value: 'DENY' };
+
+            // Control referrer information
+            headers['referrer-policy'] = { value: 'strict-origin-when-cross-origin' };
+
+            // Restrict browser features
+            headers['permissions-policy'] = {
+                value: 'camera=(), microphone=(), geolocation=(), payment=()'
+            };
+
+            // Prevent caching of HTML pages (assets have hashed filenames)
+            var uri = event.request.uri;
+            if (!uri.includes('.') || uri.endsWith('.html')) {
+                headers['cache-control'] = { value: 'no-cache, no-store, must-revalidate' };
+            }
+
+            return response;
+        }
+
+Outputs:
+  SpaRouterFunctionArn:
+    Description: ARN of the SPA Router CloudFront Function
+    Value: !GetAtt SpaRouterFunction.FunctionARN
+
+  SecurityHeadersFunctionArn:
+    Description: ARN of the Security Headers CloudFront Function
+    Value: !GetAtt SecurityHeadersFunction.FunctionARN

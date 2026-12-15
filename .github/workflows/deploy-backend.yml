@@ -1,0 +1,122 @@
+name: Deploy Backend
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'infra/**'
+      - '.github/workflows/deploy-backend.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'infra/**'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      actions: write
+    env:
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
+      TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
+      BILLING_ENABLED: ${{ vars.BILLING_ENABLED }}
+      ENABLE_GOOGLE_IDP: ${{ vars.ENABLE_GOOGLE_IDP }}
+      SES_FROM_EMAIL: ${{ vars.SES_FROM_EMAIL }}
+      SES_FROM_NAME: ${{ vars.SES_FROM_NAME }}
+      SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
+      APP_URL: ${{ vars.APP_URL }}
+      STRIPE_PRICE_ID: ${{ vars.STRIPE_PRICE_ID }}
+      PLATFORM_ADMIN_EMAILS: ${{ vars.PLATFORM_ADMIN_EMAILS }}
+      CLOUDAUDITOR_ACCOUNT_ID: ${{ vars.CLOUDAUDITOR_ACCOUNT_ID }}
+      POLICIES_REPO: ${{ vars.POLICIES_REPO }}
+      SECURITY_CONTACT_EMAIL: ${{ vars.SECURITY_CONTACT_EMAIL }}
+      SECURITY_CONTACT_NAME: ${{ vars.SECURITY_CONTACT_NAME }}
+      FRONTEND_BUCKET_NAME: ${{ vars.FRONTEND_BUCKET_NAME }}
+      FRONTEND_ACM_CERTIFICATE_ARN: ${{ vars.FRONTEND_ACM_CERTIFICATE_ARN }}
+      CSP_EXTRA_CONNECT_SRC: ${{ vars.CSP_EXTRA_CONNECT_SRC }}
+      COGNITO_DOMAIN_PREFIX: ${{ vars.COGNITO_DOMAIN_PREFIX }}
+      COGNITO_CALLBACK_URLS: ${{ vars.COGNITO_CALLBACK_URLS }}
+      COGNITO_LOGOUT_URLS: ${{ vars.COGNITO_LOGOUT_URLS }}
+      FRONTEND_ALIASES: ${{ vars.FRONTEND_ALIASES }}
+      EXTRA_LAMBDA_INVOKE_ARNS: ${{ vars.EXTRA_LAMBDA_INVOKE_ARNS }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check deploy variables
+        id: check_vars
+        run: |
+          set -euo pipefail
+          if [ -z "${AWS_DEPLOY_ROLE_ARN}" ] || [ -z "${TF_STATE_BUCKET}" ]; then
+            echo "AWS_DEPLOY_ROLE_ARN or TF_STATE_BUCKET is unset. Skipping deployment."
+            echo "skip_deploy=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "skip_deploy=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Setup Python
+        if: steps.check_vars.outputs.skip_deploy != 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Setup OpenTofu
+        if: steps.check_vars.outputs.skip_deploy != 'true'
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version_file: infra/.opentofu-version
+
+      - name: Configure AWS credentials
+        if: steps.check_vars.outputs.skip_deploy != 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          role-session-name: fleetmarshal-backend-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Check deployment prerequisites
+        id: check_ssm
+        if: steps.check_vars.outputs.skip_deploy != 'true'
+        run: |
+          set -euo pipefail
+          if ! bash infra/scripts/check_ssm_prereqs.sh; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "::error::Required SSM parameters are not set. Deployment cannot proceed."
+              exit 1
+            fi
+            echo "Backend deployment prerequisites not configured in AWS (missing SSM parameters). Skipping automated deployment."
+            echo "skip_deploy=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "skip_deploy=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Package Lambda zip
+        if: steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false'
+        run: bash infra/scripts/package_lambda.sh
+
+      - name: OpenTofu plan
+        if: steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false' && github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source infra/scripts/export_tfvars.sh
+          bash infra/scripts/deploy_tofu.sh plan
+
+      - name: OpenTofu apply
+        if: steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source infra/scripts/export_tfvars.sh
+          bash infra/scripts/deploy_tofu.sh apply

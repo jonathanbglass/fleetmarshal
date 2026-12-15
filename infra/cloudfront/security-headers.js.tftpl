@@ -1,0 +1,34 @@
+function handler(event) {
+    var response = event.response;
+    var headers = response.headers;
+    var connect = [
+        "'self'",
+        "${api_origin}",
+        "${cognito_idp}",
+        "https://*.amazoncognito.com",
+        "https://www.google-analytics.com",
+        "https://*.google-analytics.com",
+        "https://*.analytics.google.com",
+        "https://*.googletagmanager.com"
+    ];
+    var extra = "${extra_connect_src}";
+    if (extra) {
+        extra.split(/\s+/).forEach(function (origin) {
+            if (origin) {
+                connect.push(origin);
+            }
+        });
+    }
+
+    headers["strict-transport-security"] = {
+        value: "max-age=63072000; includeSubDomains; preload"
+    };
+    headers["content-security-policy"] = {
+        value: "default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.googletagmanager.com; font-src 'self'; connect-src " + connect.join(" ") + "; frame-src https://www.googletagmanager.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://*.amazoncognito.com"
+    };
+    headers["x-content-type-options"] = { value: "nosniff" };
+    headers["x-frame-options"] = { value: "DENY" };
+    headers["referrer-policy"] = { value: "strict-origin-when-cross-origin" };
+    headers["permissions-policy"] = { value: "camera=(), microphone=(), geolocation=(), payment=()" };
+    return response;
+}

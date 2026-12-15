@@ -1,0 +1,31 @@
+# Copy to terraform.tfvars (gitignored) and replace the placeholders.
+# Do not commit account ids, addresses, or hostnames.
+
+aws_region = "us-east-1"
+service    = "fleetmarshal"
+stage      = "dev"
+
+ses_from_email = "noreply@example.com"
+ses_from_name  = "FleetMarshal"
+sender_email   = "noreply@example.com"
+app_url        = "https://app.example.com"
+
+stripe_price_id         = "price_example"
+platform_admin_emails   = "admin@example.com"
+policies_repo           = "owner/fleetmarshal-policies"
+# github_app_id         = ""
+# GitHub App private key parameter defaults to /fleetmarshal/github-app-private-key.
+cloudauditor_account_id = ""
+security_contact_email  = ""
+security_contact_name   = ""
+
+cognito_callback_urls = ["http://localhost:5173/", "https://app.example.com/"]
+cognito_logout_urls   = ["http://localhost:5173/", "https://app.example.com/"]
+
+# extra_lambda_invoke_arns = [
+#   "arn:aws:lambda:us-east-1:000000000000:function:example",
+# ]
+
+# frontend_aliases             = ["app.example.com"]
+# frontend_acm_certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"
+# csp_extra_connect_src        = "https://example-bucket.s3.amazonaws.com"

@@ -1,0 +1,43 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Cross-account role for FleetMarshal security audits.
+
+Parameters:
+  DeploymentAccountId:
+    Type: String
+    Description: The 12-digit AWS Account ID where the FleetMarshal backend is deployed.
+    AllowedPattern: '^\d{12}$'
+    ConstraintDescription: Must be a valid 12-digit AWS Account ID.
+
+Resources:
+  FleetMarshalRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FleetMarshal-SecurityAudit
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${DeploymentAccountId}:root"
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/SecurityAudit
+        - arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
+      Policies:
+        - PolicyName: FleetMarshalRemediation
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutBucketPublicAccessBlock
+                  - s3:PutAccountPublicAccessBlock
+                  - organizations:ListAccounts
+                  - organizations:ListAccountsForParent
+                  - organizations:ListRoots
+                  - organizations:ListOrganizationalUnitsForParent
+                  - organizations:ListPolicies
+                  - organizations:CreatePolicy
+                  - organizations:AttachPolicy
+                  - organizations:EnablePolicyType
+                Resource: "*"

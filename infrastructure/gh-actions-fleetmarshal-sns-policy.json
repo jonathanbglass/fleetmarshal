@@ -1,0 +1,27 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "FleetMarshalOpsAlertSns",
+      "Effect": "Allow",
+      "Action": [
+        "sns:CreateTopic",
+        "sns:DeleteTopic",
+        "sns:GetTopicAttributes",
+        "sns:SetTopicAttributes",
+        "sns:ListTopics",
+        "sns:ListTagsForResource",
+        "sns:TagResource",
+        "sns:UntagResource",
+        "sns:Subscribe",
+        "sns:Unsubscribe",
+        "sns:ListSubscriptionsByTopic",
+        "sns:Publish"
+      ],
+      "Resource": [
+        "arn:aws:sns:us-east-1:000000000000:fleetmarshal-ops-alerts-*",
+        "arn:aws:sns:us-east-1:000000000000:fleetmarshal-*-ops-alerts-*"
+      ]
+    }
+  ]
+}

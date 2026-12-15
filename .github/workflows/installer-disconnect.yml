@@ -1,0 +1,41 @@
+name: Delete installer role
+
+on:
+  workflow_dispatch:
+    inputs:
+      installer_role_name:
+        description: Temporary installer role to delete
+        required: true
+        default: FleetMarshalInstaller
+        type: string
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      INSTALLER_ROLE_NAME: ${{ inputs.installer_role_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Require the deploy role
+        run: |
+          set -euo pipefail
+          if [ -z "${AWS_DEPLOY_ROLE_ARN}" ]; then
+            echo "::error::AWS_DEPLOY_ROLE_ARN is unset. Refusing to delete a role."
+            exit 1
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          role-session-name: fleetmarshal-installer-disconnect-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Delete the installer role
+        run: bash installer/disconnect/delete_installer_role.sh

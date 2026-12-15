@@ -1,0 +1,12 @@
+{
+    "requestContext": {
+        "authorizer": {
+            "claims": {
+                "email": "testuser4@example.com"
+            }
+        }
+    },
+    "pathParameters": {
+        "connectionId": "580381a6-4133-4274-a867-49c750094ebd"
+    }
+}

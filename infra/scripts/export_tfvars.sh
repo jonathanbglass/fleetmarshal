@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Source this file. Exports TF_VAR_* only when the shell value is non-empty
+# so an unset GitHub variable does not override a Terraform default.
+set -euo pipefail
+
+export TF_VAR_aws_region="${AWS_REGION:?AWS_REGION is required}"
+
+export_if() {
+  local name="$1"
+  local value="$2"
+  if [ -n "${value}" ]; then
+    export "TF_VAR_${name}=${value}"
+  fi
+}
+
+export_if ses_from_email "${SES_FROM_EMAIL:-}"
+export_if ses_from_name "${SES_FROM_NAME:-}"
+export_if sender_email "${SENDER_EMAIL:-}"
+export_if app_url "${APP_URL:-}"
+export_if stripe_price_id "${STRIPE_PRICE_ID:-}"
+export_if platform_admin_emails "${PLATFORM_ADMIN_EMAILS:-}"
+export_if cloudauditor_account_id "${CLOUDAUDITOR_ACCOUNT_ID:-}"
+export_if policies_repo "${POLICIES_REPO:-}"
+export_if security_contact_email "${SECURITY_CONTACT_EMAIL:-}"
+export_if security_contact_name "${SECURITY_CONTACT_NAME:-}"
+export_if frontend_bucket_name "${FRONTEND_BUCKET_NAME:-}"
+export_if frontend_acm_certificate_arn "${FRONTEND_ACM_CERTIFICATE_ARN:-}"
+export_if csp_extra_connect_src "${CSP_EXTRA_CONNECT_SRC:-}"
+export_if cognito_domain_prefix "${COGNITO_DOMAIN_PREFIX:-}"
+export_if cognito_callback_urls "${COGNITO_CALLBACK_URLS:-}"
+export_if cognito_logout_urls "${COGNITO_LOGOUT_URLS:-}"
+export_if frontend_aliases "${FRONTEND_ALIASES:-}"
+export_if extra_lambda_invoke_arns "${EXTRA_LAMBDA_INVOKE_ARNS:-}"
+
+# Self-hosted copies set these to the string false. An unset variable keeps
+# the Terraform default (billing on, Google IdP on).
+if [ "${BILLING_ENABLED:-}" = "false" ]; then
+  export TF_VAR_enable_billing=false
+fi
+if [ "${ENABLE_GOOGLE_IDP:-}" = "false" ]; then
+  export TF_VAR_enable_google_idp=false
+fi

@@ -1,0 +1,9 @@
+# Copy to backend.hcl (gitignored) or pass the same keys with -backend-config.
+# The bucket is created by infra/bootstrap. Enable versioning there.
+# use_lockfile is also set in versions.tf so locking stays on if this file
+# is omitted aside from bucket, key, and region.
+bucket       = "YOUR_TF_STATE_BUCKET"
+key          = "fleetmarshal/terraform.tfstate"
+region       = "us-east-1"
+encrypt      = true
+use_lockfile = true

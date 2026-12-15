@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: AWS Organizations AI Services Opt-out Policy baseline
+
+Parameters:
+  TargetRootId:
+    Type: String
+    Description: The target root ID of the AWS Organization to attach the policy to.
+
+Resources:
+  AIOptOutPolicy:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: FleetMarshal-AI-Opt-Out
+      Description: Opt out of all AI services data training organization-wide
+      Type: AISERVICES_OPT_OUT_POLICY
+      Content: |
+        {
+          "services": {
+            "default": {
+              "opt_out_policy": {
+                "@@assign": "optOut"
+              }
+            }
+          }
+        }
+      TargetIds:
+        - !Ref TargetRootId

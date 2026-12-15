@@ -1,0 +1,59 @@
+"""Guard role templates against the audit's IAM findings."""
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+MGMT_TEMPLATES = [
+    REPO_ROOT / 'infrastructure' / 'fleetmarshal-mgmt-role.yaml',
+    REPO_ROOT / 'frontend' / 'public' / 'cf' / 'fleetmarshal-mgmt-role.yaml',
+]
+MEMBER_TEMPLATES = [
+    REPO_ROOT / 'infrastructure' / 'fleetmarshal-member-role.yaml',
+    REPO_ROOT / 'frontend' / 'public' / 'templates' / 'fleetmarshal-member-role.yaml',
+]
+INFRA_MGMT = MGMT_TEMPLATES[0]
+
+
+def test_mgmt_templates_have_no_named_user_or_self_trust_edit():
+    for path in MGMT_TEMPLATES:
+        text = path.read_text()
+        assert 'jonathan_home_admin_user' not in text
+        assert 'UpdateAssumeRolePolicy' not in text
+        assert 'iam:PutRolePolicy' not in text
+        assert 'iam:DeleteRolePolicy' not in text
+        assert 'IamSelfReadForStackUpdates' in text
+
+
+def test_infrastructure_config_role_is_scoped():
+    text = INFRA_MGMT.read_text()
+    assert 'Sid: ConfigRecorderCreateRole' in text
+    assert 'arn:aws:iam::${AWS::AccountId}:role/FleetMarshal-ConfigRecorderRole' in text
+    assert 'iam:PermissionsBoundary' in text
+    assert 'arn:aws:iam::aws:policy/service-role/AWS_ConfigRole' in text
+    assert 'iam:PassedToService' in text
+    assert 'config.amazonaws.com' in text
+    assert 'iam:PolicyARN' in text
+    assert 'role/AWSControlTowerExecution' in text
+    assert 'iam:CreateRole' in text
+    # CreateRole is no longer paired with Resource: '*' in the same statement.
+    create_at = text.index('Sid: ConfigRecorderCreateRole')
+    next_sid = text.index('Sid:', create_at + 10)
+    create_block = text[create_at:next_sid]
+    assert "Resource: '*'" not in create_block
+    assert 'Resource: !Sub' in create_block
+
+
+def test_member_templates_trust_fleetmarshal_role_and_scope_config_iam():
+    for path in MEMBER_TEMPLATES:
+        text = path.read_text()
+        assert ':root' not in text
+        assert "arn:aws:iam::${ConnectedAccountId}:role/FleetMarshalRole" in text
+        assert 'Sid: ConfigRecorderCreateRole' in text
+        assert 'Sid: ConfigRecorderPassRole' in text
+        assert 'iam:PassedToService' in text
+        assert 'config.amazonaws.com' in text
+        assert 'iam:PermissionsBoundary' in text
+        create_at = text.index('Sid: ConfigRecorderCreateRole')
+        next_sid = text.index('Sid:', create_at + 10)
+        create_block = text[create_at:next_sid]
+        assert "Resource: '*'" not in create_block
+        assert 'FleetMarshal-ConfigRecorderRole' in create_block

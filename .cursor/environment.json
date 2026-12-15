@@ -1,0 +1,5 @@
+{
+  "name": "jonathanbglass/fleetmarshal",
+  "user": "ubuntu",
+  "install": "npm --prefix frontend ci\nnpm --prefix backend ci\npython3 -m pip install --break-system-packages -r backend/requirements.txt pytest moto"
+}

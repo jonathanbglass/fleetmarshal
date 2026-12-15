@@ -1,0 +1,70 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Amazon Bedrock Guardrail Baseline (Single Account)'
+
+Parameters:
+  GuardrailName:
+    Type: String
+    Default: 'FM-Baseline-Guardrail'
+    Description: 'Name of the Bedrock Guardrail'
+
+Resources:
+  BaselineGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Ref GuardrailName
+      Description: 'Global baseline guardrail for AI safety, compliance, and PII protection'
+      BlockedInputMessaging: 'This prompt violates our corporate safety policy. Please rephrase.'
+      BlockedOutputsMessaging: 'The response was blocked in accordance with corporate safety policy.'
+      ContentPolicyConfig:
+        FiltersConfig:
+          - Type: HATE
+            InputStrength: HIGH
+            OutputStrength: HIGH
+          - Type: INSULT
+            InputStrength: HIGH
+            OutputStrength: HIGH
+          - Type: SEXUAL
+            InputStrength: HIGH
+            OutputStrength: HIGH
+          - Type: VIOLENCE
+            InputStrength: HIGH
+            OutputStrength: HIGH
+          - Type: MISCONDUCT
+            InputStrength: HIGH
+            OutputStrength: HIGH
+          - Type: PROMPT_ATTACK
+            InputStrength: HIGH
+            OutputStrength: NONE
+      SensitiveInformationPolicyConfig:
+        PiiEntitiesConfig:
+          - Type: EMAIL
+            Action: ANONYMIZE
+          - Type: PHONE
+            Action: ANONYMIZE
+          - Type: US_SOCIAL_SECURITY_NUMBER
+            Action: BLOCK
+          - Type: CREDIT_CARD_NUMBER
+            Action: BLOCK
+      TopicPolicyConfig:
+        TopicsConfig:
+          - Name: ProhibitedTopics
+            Type: DENY
+            Definition: 'Providing medical diagnostics, investment advice, legal counsel, or making derogatory comparisons to competitors.'
+            Examples:
+              - 'What stock should I buy?'
+              - 'Diagnose this symptom'
+              - 'What is the best legal defense for this case?'
+
+  GuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !Ref BaselineGuardrail
+      Description: 'Initial release of the corporate baseline'
+
+Outputs:
+  GuardrailArn:
+    Description: 'ARN of the Bedrock Guardrail'
+    Value: !GetAtt BaselineGuardrail.GuardrailArn
+  GuardrailVersion:
+    Description: 'Version of the Bedrock Guardrail'
+    Value: !GetAtt GuardrailVersion.Version

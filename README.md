@@ -1,0 +1,351 @@
+# FleetMarshal
+
+FleetMarshal helps a team run security and account governance across more than one AWS Organization. You connect each organization's management account with a cross-account IAM role. FleetMarshal scans the accounts, shows a compliance score, and can remediate settings. Remediation is either a Lambda job in this repository or a GitHub Actions Terraform pipeline in a separate policies repository.
+
+The hosted instance that used to run this code has been shut down. This repository is the application you deploy yourself.
+
+## What you can do
+
+- Connect an AWS Organization with an IAM role and an external ID.
+- Scan accounts for a catalog of security settings (IAM, storage, logging, monitoring, network, and organization policies). The catalog lives in `backend/common/policy_automation.py`.
+- Preview impact, snapshot the previous state, remediate, and revert.
+- Invite teammates and assign Admin, Viewer, or ReadOnly roles. Sign-in is Amazon Cognito (email and password, plus optional Google and SAML).
+- Turn selected settings into Terraform and commit them to a policies repository. GitHub Actions in that repository plans on pull requests, applies on merge to the default branch, and runs a weekly drift check.
+- Move member accounts from one organization into another with the in-app Migrate flow or the `tools/orgadopt` CLI. That flow can also generate Terraform `import` blocks for existing organizational units.
+- Install a copy into an AWS account you own. The bootstrap template, repository handoff, and disconnect report are in [installer/README.md](installer/README.md). That copy sets billing off. A new organization connection is read-only until you opt into writes.
+
+## Architecture
+
+```
+Browser
+  |
+  +-- React SPA (Vite) on S3 + CloudFront, or the Vite dev server
+  |
+  +-- API Gateway
+        |
+        +-- Python 3.11 Lambda functions (OpenTofu)
+              |
+              +-- DynamoDB (connections, scans, tenants, users, jobs, snapshots)
+              |
+              +-- STS AssumeRole into each customer's management account
+                    |
+                    +-- FleetMarshalRole, then member-account roles
+              |
+              +-- optional: GitHub API commit to the policies repository
+                    |
+                    +-- GitHub Actions: terraform plan, apply, weekly drift
+                          |
+                          +-- S3 remote state + DynamoDB lock table (you create these)
+```
+
+Long jobs (remediate, revert, impact, asset reports) return HTTP 202 with a `jobId`. Poll `GET /jobs/{jobId}`. The local API runner (`python3 backend/local_api.py`) runs that work inline.
+
+There are two pipelines, and they do not share credentials:
+
+| Pipeline | Repository | What it deploys |
+| --- | --- | --- |
+| Platform | this repo, `.github/workflows/deploy-backend.yml` and `deploy-frontend.yml` | The FleetMarshal API and SPA |
+| Customer policies | `POLICIES_REPO` (default name `your-org/fleetmarshal-policies`) | Security controls in customer organizations |
+
+The policies repository is required only for the GitOps path (`POST /policy/apply` and drift callbacks). Scanning and Lambda remediation work without it. If you publish this project, review that second repository on its own before you make it public. It is not part of this checkout.
+
+## Using FleetMarshal for your own Terraform pipeline
+
+You can use the policies workflow as a starting point for a private replacement for Terraform Cloud / HCP Terraform. What works today:
+
+- One Terraform root per AWS organization, under `organizations/{orgId}/` in the policies repository.
+- Remote state is declared as an S3 backend. `backend/policy_generator.py` writes `backend.tf` with a key of `orgs/{orgId}/terraform.tfstate`, `encrypt = true`, and a DynamoDB lock table name. The bucket and table are not created by this repository.
+- GitHub Actions in the policies repository assume one OIDC role (`PIPELINE_ROLE_ARN`), run `terraform plan` on pull requests that touch `organizations/**`, comment the plan on the pull request, and run `terraform apply -auto-approve` when that change reaches the default branch.
+- A weekly workflow runs `terraform plan -detailed-exitcode` and posts drift back to `POST /policy/callback`.
+- `infrastructure/oidc/` is a Terraform module for the GitHub OIDC provider and the pipeline role. Its trust is the whole policies repository, on any ref.
+- Org adoption can generate Terraform for existing organizational units, including `import` blocks, and optionally commit those files. It does not import account-level resources, and it does not run `terraform import`.
+
+You can also connect a GitHub repository that already holds your own Terraform or OpenTofu code. FleetMarshal reads that repository, detects the CI that runs it, and opens a pull request with workflows it understands. The pull request is the review. FleetMarshal does not push to the default branch and does not delete or disable the CI that is already there. See [docs/TERRAFORM_REPOS.md](docs/TERRAFORM_REPOS.md).
+
+What is not built yet: per-account state, customer-managed KMS keys, a created lock table or S3 lockfile, versioning and restore, access logs, least-privilege state policies, actually copying state off Terraform Cloud, running plan and apply inside FleetMarshal rather than in the generated GitHub Actions workflows, OPA translations of Sentinel, and alerts that do not depend on this API.
+
+## Prerequisites
+
+| Tool | Version used by this repo |
+| --- | --- |
+| Node.js | 24 (`.nvmrc` and CI). The frontend also runs on Node 22.12 or newer. |
+| Python | 3.11, matching the Lambda runtime. Tests also pass on 3.12. |
+| OpenTofu | 1.13 (`infra/.opentofu-version`). The policies workflows still install Terraform 1.7. |
+| AWS CLI | v2, with credentials that can deploy CloudFormation, Lambda, DynamoDB, Cognito, IAM, and SES. |
+| Terraform | 1.7, which is what the policies workflows install. The OIDC module allows 1.5 or newer. Generated organization stacks require 1.7 or newer and the AWS provider 5.54 or newer. |
+| Git | For the policies repository, if you use the GitOps path. |
+
+You also need:
+
+- An AWS account for the FleetMarshal platform (the account that runs Lambda).
+- One or more AWS Organizations. The management account of each organization gets `FleetMarshalRole`.
+- A verified SES identity in that region if you send mail. The templates assume `us-east-1`.
+- OpenTofu 1.13. There is no Serverless Framework account and no `SERVERLESS_ACCESS_KEY`.
+- Optional: a Stripe account, a Google OAuth client, and a GitHub fine-grained token that can commit to the policies repository.
+
+## Configuration
+
+Set these before you deploy. Placeholders below are not real accounts.
+
+### Frontend (`frontend/.env`, git-ignored)
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_URL` | API base URL. Local default in code is `http://localhost:3000`. |
+| `VITE_USER_POOL_ID` | Cognito user pool id, OpenTofu output `user_pool_id`. |
+| `VITE_USER_POOL_CLIENT_ID` | Cognito app client id, output `user_pool_client_id`. |
+| `VITE_COGNITO_DOMAIN` | Host only, no scheme. Output `cognito_domain`. |
+| `VITE_FLEETMARSHAL_ACCOUNT_ID` | 12-digit account where FleetMarshal runs. Used in the trust policy and CloudFormation quick-create link. Default `000000000000`. |
+| `VITE_MGMT_ROLE_TEMPLATE_URL` | HTTPS URL of `fleetmarshal-mgmt-role.yaml` after you publish `frontend/public/cf/`. Default `https://example.com/cf/fleetmarshal-mgmt-role.yaml`. |
+
+### Backend deploy environment
+
+| Variable | Purpose |
+| --- | --- |
+| `SENDER_EMAIL` | From address for SES (`sender_email`). Empty omits the variable. The address must be a verified SES identity when you send mail. |
+| `SES_FROM_EMAIL` | Verified SES identity for Cognito mail (`ses_from_email`). Empty uses Cognito's built-in sender. |
+| `APP_URL` | Public site URL used in email links. Default `http://localhost:5173`. |
+| `COGNITO_CALLBACK_URLS` | JSON array of OAuth callbacks. Default is `http://localhost:5173/` only. |
+| `COGNITO_LOGOUT_URLS` | JSON array of OAuth logout URLs. Same default. |
+| `PLATFORM_ADMIN_EMAILS` | Comma-separated emails allowed to call platform admin APIs. Empty means nobody. |
+| `ADMIN_NOTIFICATION_EMAIL` | Inbox for new-signup mail. Empty skips the mail. |
+| `STRIPE_PRICE_ID` | Stripe Price id used when billing is enabled. Empty omits it. |
+| `CLOUDAUDITOR_ACCOUNT_ID` | Account that hosts optional CloudAuditor Lambdas. Empty omits the variable. Invoke ARNs go in `EXTRA_LAMBDA_INVOKE_ARNS` (a JSON array). |
+| `MGMT_ROLE_TEMPLATE_URL` | Set by OpenTofu to the SPA bucket object `cf/fleetmarshal-mgmt-role.yaml`. |
+| `POLICIES_REPO` | `owner/name` of the policies repository. Default `your-org/fleetmarshal-policies`. |
+| `POLICIES_BRANCH` | Branch to commit. Default `main`. |
+| `FLEETMARSHAL_SECURITY_CONTACT_EMAIL` | Required only to remediate the SECURITY alternate contact. Scan works without it. |
+| `CLOUDFRONT_DISTRIBUTION_ID` | Used by `infrastructure/deploy_edge_functions.py` and `scripts/update_cloudfront_spa.py`. |
+
+Stripe keys, the Google OAuth client, and the policy callback token are not in the repository. Create these SSM parameters in the deploy region before `tofu apply`:
+
+- `/fleetmarshal/stripe-secret-key` (SecureString)
+- `/fleetmarshal/stripe-publishable-key` (SecureString)
+- `/fleetmarshal/stripe-webhook-secret` (SecureString)
+- `/fleetmarshal/google-client-id`
+- `/fleetmarshal/google-client-secret` (SecureString)
+- `/fleetmarshal/policy-callback-token` (SecureString)
+- `/fleetmarshal/github-pat` (SecureString), only if you use the GitOps path or you connect a Terraform repository with that token instead of a GitHub App
+- `/fleetmarshal/github-app-private-key` (SecureString), only if you set `github_app_id` and connect customer repositories through a GitHub App. The parameter is not created by OpenTofu.
+
+### GitHub Actions (OIDC)
+
+`.github/workflows/deploy-backend.yml` and `.github/workflows/deploy-frontend.yml` assume an IAM role with `aws-actions/configure-aws-credentials` (`role-to-assume`) and run OpenTofu. Each job sets `permissions: id-token: write`, `contents: read`, and `actions: write`. Pull requests plan. A push to `main` applies. The frontend workflow reads OpenTofu outputs, then syncs the SPA and invalidates CloudFront.
+
+A new clone has no Actions variables and no secrets. Both deploy workflows then print that `AWS_DEPLOY_ROLE_ARN` or `TF_STATE_BUCKET` is unset, skip every AWS and OpenTofu step, and the job succeeds. They do not deploy. Set those two variables only after the deploy role and the state bucket exist. `ci.yml` runs tests and `tofu validate` and does not need AWS. `.github/workflows/installer-disconnect.yml` is `workflow_dispatch` only. If you run it while `AWS_DEPLOY_ROLE_ARN` is unset, it stops before calling AWS.
+
+`infrastructure/oidc/` creates the account's GitHub OIDC provider and a separate pipeline role for the policies repository. Reuse that provider when it already exists. An account allows one provider for `https://token.actions.githubusercontent.com`. Point `AWS_DEPLOY_ROLE_ARN` at a platform deploy role for this repository. The pipeline role trusts the policies repository on any ref and can assume customer roles. It is the wrong role for these workflows.
+
+#### Repository variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `AWS_DEPLOY_ROLE_ARN` | For any AWS step | Role ARN the workflows assume. When it is unset, both workflows skip the credential and deploy steps. The job succeeds. A push and a manual `workflow_dispatch` both skip. |
+| `TF_STATE_BUCKET` | For any OpenTofu step | S3 bucket from `infra/bootstrap`. When it is unset, the workflows skip the same way. |
+| `TF_STATE_KEY` | No | State object key. Default `fleetmarshal/terraform.tfstate`. |
+| `AWS_REGION` | No | Region for credentials, the backend, and SSM. Default `us-east-1`. |
+
+Delete `SERVERLESS_ACCESS_KEY` if it is still a repository secret. OpenTofu does not read it.
+
+After the OIDC role is in use, delete the repository secrets `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BACKEND_ACCESS_KEY_ID`, and `AWS_BACKEND_SECRET_ACCESS_KEY`.
+
+The policies repository (not this one) expects `PIPELINE_ROLE_ARN`, `FLEETMARSHAL_API_URL`, and `CALLBACK_TOKEN`.
+
+#### OIDC identity provider
+
+In the platform account, open IAM and add an OpenID Connect provider when the account does not already have one:
+
+- Provider URL: `https://token.actions.githubusercontent.com`
+- Audience: `sts.amazonaws.com`
+
+The console can fetch the thumbprint. `infrastructure/oidc/main.tf` records GitHub's thumbprint `6938fd4d98bab03faadb97b34396831e3780aea1` for the same provider.
+
+#### Deploy role trust policy
+
+Allow `sts:AssumeRoleWithWebIdentity` only for this repository's `main` branch. Replace `<owner>`, `<repo>`, and `000000000000`.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::000000000000:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:<owner>/<repo>:ref:refs/heads/main"
+        }
+      }
+    }
+  ]
+}
+```
+
+Start a manual run from `main`. The OIDC subject for `workflow_dispatch` is the branch you select, and this trust allows only `refs/heads/main`.
+
+Once `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET` are set, a push still skips when the SSM parameters in `infra/scripts/check_ssm_prereqs.sh` are missing. A manual run fails that check so a configured deploy does not skip a missing prerequisite.
+
+#### Permissions the deploy role needs
+
+OpenTofu calls AWS with this role. The example is [`docs/github-oidc-deploy-role-policy.json`](docs/github-oidc-deploy-role-policy.json). Replace `YOUR_TF_STATE_BUCKET` before you attach it. The name prefix is `fleetmarshal-`.
+
+The example covers what `infra/` and the two workflows do:
+
+- S3 state: list, get, put, and delete on `YOUR_TF_STATE_BUCKET` (the state object and the `.tflock` file). No delete-bucket.
+- SPA bucket `fleetmarshal-frontend-*`: create the bucket, encryption, versioning, policy, and object sync.
+- Lambda functions named `fleetmarshal-*`: code, configuration, resource policies, and tags.
+- The Lambda execution role `fleetmarshal-*-lambdaRole` and its inline policy, and `iam:PassRole` to `lambda.amazonaws.com` only.
+- API Gateway REST APIs, and `iam:CreateServiceLinkedRole` for `ops.apigateway.amazonaws.com` the first time the account uses API Gateway.
+- DynamoDB tables named `fleetmarshal-*`, including TTL.
+- Cognito user pool, domain, app client, and Google identity provider. `cognito-idp:CreateUserPool` is on `*` because the pool id does not exist yet. Later calls are limited to `userpool/*`.
+- EventBridge rules named `fleetmarshal-*` for the scheduled functions.
+- CloudWatch Logs groups `/aws/lambda/fleetmarshal-*`, including retention put and delete. Retention is 30 days. `logs:DescribeLogGroups` is on `*` because that read API requires it.
+- CloudWatch alarms named `fleetmarshal-*` for `scanWorker`, `remediateWorker`, and `billingWebhook`.
+- `ssm:GetParameter` and `ssm:GetParameters` on `/fleetmarshal/*`.
+- `kms:Decrypt` only when called via `ssm.*.amazonaws.com`, for SecureString parameters.
+- CloudFront distribution and origin access control changes, plus `cloudfront:CreateInvalidation`. Distribution APIs that do not accept a distribution ARN are on `*`. Functions named `fleetmarshal-*` are scoped.
+
+OpenTofu does not create an SES email identity or an SNS topic. The example therefore omits `ses:TagResource` and `sns:*`. When `ses_from_email` is set, Cognito mail uses that existing verified identity. `infrastructure/gh-actions-fleetmarshal-sns-policy.json` is the policy to add if you later attach an alarm topic. Log retention and the three alarms are already in the OpenTofu policy.
+
+The functions then run as the Lambda execution role this deploy creates. That role is what calls STS `AssumeRole` into customer accounts.
+
+The SPA CloudFront function in `infra/cloudfront/` fills the API origin from the API Gateway id at apply time. `infrastructure/cloudfront-functions/security-headers.js` is only for a distribution you still manage outside OpenTofu.
+
+`docs/github-oidc-deploy-role-policy.json` uses `YOUR_TF_STATE_BUCKET` and name prefixes, not an account id. The older examples under `infrastructure/gh-actions-fleetmarshal-*.json` still use account `000000000000`. Replace that if you attach those files.
+
+`FleetMarshalAccountId` on `infrastructure/fleetmarshal-mgmt-role.yaml` and `frontend/public/cf/fleetmarshal-mgmt-role.yaml` defaults to `000000000000`. Pass your platform account id when you deploy the stack.
+
+## First-time setup
+
+### 1. Install dependencies
+
+```bash
+cd backend
+npm ci
+python3 -m pip install -r requirements.txt
+```
+
+Optional virtualenv: `python3 -m venv venv`, then activate it and install the same requirements file. On Debian or Ubuntu the venv module needs the `python3-venv` package.
+
+```bash
+cd frontend
+npm ci
+```
+
+### 2. Run the API and the UI locally
+
+`python3 local_api.py` serves the API on port 3000 and sets `IS_OFFLINE`. Some handlers then read JSON files in `backend/` instead of DynamoDB. Handlers without that branch still call AWS, so those routes need real credentials or they fail.
+
+```bash
+cd backend
+python3 local_api.py
+```
+
+In another shell:
+
+```bash
+cd frontend
+cat > .env <<'EOF'
+VITE_API_URL=http://localhost:3000
+VITE_USER_POOL_ID=
+VITE_USER_POOL_CLIENT_ID=
+VITE_COGNITO_DOMAIN=
+VITE_FLEETMARSHAL_ACCOUNT_ID=000000000000
+VITE_MGMT_ROLE_TEMPLATE_URL=https://example.com/cf/fleetmarshal-mgmt-role.yaml
+EOF
+npm run dev
+```
+
+The UI is at `http://localhost:5173`. Public routes (`/`, `/login`, `/signup`, `/iam-setup`, `/privacy`) render without a user pool. Dashboard, Connections, and the other signed-in pages need a real Cognito pool. There is no mock login.
+
+### 3. Deploy the platform
+
+Create the SSM parameters listed above, verify the SES identity, then:
+
+```bash
+cd backend && npm run package
+cd ../infra
+cp terraform.tfvars.example terraform.tfvars
+# edit placeholders, then:
+tofu init -input=false -backend-config=backend.hcl
+tofu apply
+```
+
+Full bootstrap and variable notes are in [infra/README.md](infra/README.md). A pull request that touches `backend/**`, `frontend/**`, or `infra/**` plans. A push to `main` applies when `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET` are set. See [GitHub Actions (OIDC)](#github-actions-oidc).
+
+Copy `user_pool_id`, `user_pool_client_id`, `cognito_domain`, and `service_endpoint` into `frontend/.env`, then:
+
+```bash
+cd frontend
+npm run build
+```
+
+Upload `frontend/dist/` to the bucket from `tofu output -raw frontend_bucket_name` and invalidate `cloudfront_distribution_id`. The frontend workflow does this after apply. A manual upload is:
+
+```bash
+aws s3 sync dist/ "s3://$(cd ../infra && tofu output -raw frontend_bucket_name)" --delete
+aws cloudfront create-invalidation \
+  --distribution-id "$(cd ../infra && tofu output -raw cloudfront_distribution_id)" \
+  --paths "/*"
+```
+
+Publish `frontend/public/cf/fleetmarshal-mgmt-role.yaml` and `frontend/public/templates/` at the same origin so the in-app quick-create links work. Set `VITE_MGMT_ROLE_TEMPLATE_URL` and `MGMT_ROLE_TEMPLATE_URL` to that HTTPS URL.
+
+Edge functions, only when you change them:
+
+```bash
+export CLOUDFRONT_DISTRIBUTION_ID="YOUR_DISTRIBUTION_ID"
+python3 infrastructure/deploy_edge_functions.py
+```
+
+### 4. Connect an organization
+
+1. Deploy `infrastructure/fleetmarshal-mgmt-role.yaml` (same file as `frontend/public/cf/fleetmarshal-mgmt-role.yaml`) in the organization management account. Set `FleetMarshalAccountId` to the platform account and `ExternalId` to the value FleetMarshal shows on the connection form. Leave `EnableAdoption` false unless this organization will be a Master or Source for account migration.
+2. Deploy `infrastructure/fleetmarshal-member-role.yaml` as a service-managed StackSet from that management account so member accounts get `FleetMarshal-SecurityRemediation`. Details are in `docs/IAM_SETUP.md` and `infrastructure/deploy_stackset.md`.
+3. In the UI, add a connection with the management role ARN and the external ID, then run a scan.
+
+Discover and findings only need read access on `FleetMarshalRole`. Creating a landing OU or moving accounts needs `EnableAdoption=true` on `FleetMarshal-MgmtRole` in both the Master and Source management accounts.
+
+### 5. Optional: policy GitOps and remote state
+
+1. Create a private Git repository from the policies layout the backend expects: `modules/`, `templates/`, and `organizations/{orgId}/`.
+2. Create an S3 bucket and a DynamoDB lock table. `generate_backend_tf` in `backend/policy_generator.py` defaults the bucket name to `fleetmarshal-tf-state`, the table name to `fleetmarshal-tf-locks`, the region to `us-east-1`, and `encrypt = true`. Change those names in code or in the generated `backend.tf` if you use different ones. This repository does not create the bucket, the table, a KMS key, versioning, or access logs.
+3. Apply `infrastructure/oidc/` in the platform account. Set `github_repo` to `owner/name` and `state_bucket` to the bucket you created.
+4. In the policies repository, set `PIPELINE_ROLE_ARN` to the role output, plus `FLEETMARSHAL_API_URL` and `CALLBACK_TOKEN` (the same value as SSM `/fleetmarshal/policy-callback-token`).
+5. Put a GitHub token in SSM `/fleetmarshal/github-pat` and set `POLICIES_REPO`.
+
+Applying a cart in the UI commits `terraform.tfvars` and opens the policies pipeline. Per-account resources that the Terraform modules do not cover still run on the `applyPolicyWorker` Lambda.
+
+## Tests
+
+```bash
+cd backend && python3 -m pytest tests/
+cd frontend && npm test
+cd frontend && npm run build
+```
+
+Scope pytest to `tests/`. A bare `pytest` from `backend/` can collect files that are not the suite.
+
+## Project layout
+
+```
+backend/                 Python Lambdas, local API runner, pytest suite
+frontend/                React SPA
+infra/                   OpenTofu stack for the API, data, and SPA
+installer/               Account bootstrap, repo handoff, and disconnect
+infrastructure/          IAM templates, legacy CloudFront files, OIDC Terraform
+tools/orgadopt/          CLI for organization-to-organization account moves
+docs/                    IAM, tenancy, adoption, and remediation notes
+```
+
+## License
+
+FleetMarshal is licensed under the Apache License, Version 2.0. Copyright 2026 Jonathan Glass. See [LICENSE](LICENSE) for the terms and [NOTICE](NOTICE) for the copyright notice.
+
+## Security
+
+Do not commit `.env` files, Terraform state, `terraform.tfvars` with real values, or AWS account identifiers. `.gitignore` ignores `.env`, `*.tfstate`, and `*.tfvars`. If you find a credential, rotate it. This repository is one cleaned commit and does not include earlier development history.

@@ -1,0 +1,10 @@
+{
+    "userName": "testuser4",
+    "request": {
+        "userAttributes": {
+            "email": "testuser4@example.com",
+            "email_verified": "true"
+        }
+    },
+    "response": {}
+}

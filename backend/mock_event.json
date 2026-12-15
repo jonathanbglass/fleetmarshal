@@ -1,0 +1,14 @@
+{
+    "pathParameters": {
+        "connectionId": "8cd7816c-d8a9-45d2-bb8d-938197c7a994"
+    },
+    "requestContext": {
+        "authorizer": {
+            "claims": {
+                "custom:tenant_id": "tenant-123",
+                "custom:role": "Admin",
+                "email": "test-invoke@example.com"
+            }
+        }
+    }
+}

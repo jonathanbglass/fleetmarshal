@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Central Bedrock Guardrail StackSet & Enforcement SCP (Org Level)'
+
+Parameters:
+  TargetOUs:
+    Type: List<String>
+    Description: 'List of Organizational Unit (OU) IDs to deploy the Guardrail StackSet to (e.g. ou-abcd-12345678)'
+  GuardrailName:
+    Type: String
+    Default: 'FM-Baseline-Guardrail'
+    Description: 'Name of the Bedrock Guardrail'
+
+Resources:
+  # 1. CloudFormation StackSet to deploy Bedrock Guardrail to member accounts
+  BedrockGuardrailStackSet:
+    Type: AWS::CloudFormation::StackSet
+    Properties:
+      StackSetName: FleetMarshal-Bedrock-Guardrails
+      Description: 'Deploys baseline Bedrock Guardrails in member accounts'
+      PermissionModel: SERVICE_MANAGED
+      AutoDeployment:
+        Enabled: true
+        RetainStacksOnAccountRemoval: false
+      StackInstancesGroup:
+        - DeploymentTargets:
+            OrganizationalUnitIds: !Ref TargetOUs
+          Regions:
+            - !Ref 'AWS::Region'
+      TemplateBody: |
+        AWSTemplateFormatVersion: '2010-09-09'
+        Description: 'Member account Bedrock Guardrail baseline'
+        Resources:
+          BaselineGuardrail:
+            Type: AWS::Bedrock::Guardrail
+            Properties:
+              Name: FM-Baseline-Guardrail
+              Description: 'Global baseline guardrail for AI safety, compliance, and PII protection'
+              BlockedInputMessaging: 'This prompt violates our corporate safety policy. Please rephrase.'
+              BlockedOutputsMessaging: 'The response was blocked in accordance with corporate safety policy.'
+              ContentPolicyConfig:
+                FiltersConfig:
+                  - Type: HATE
+                    InputStrength: HIGH
+                    OutputStrength: HIGH
+                  - Type: INSULT
+                    InputStrength: HIGH
+                    OutputStrength: HIGH
+                  - Type: SEXUAL
+                    InputStrength: HIGH
+                    OutputStrength: HIGH
+                  - Type: VIOLENCE
+                    InputStrength: HIGH
+                    OutputStrength: HIGH
+                  - Type: MISCONDUCT
+                    InputStrength: HIGH
+                    OutputStrength: HIGH
+                  - Type: PROMPT_ATTACK
+                    InputStrength: HIGH
+                    OutputStrength: NONE
+              SensitiveInformationPolicyConfig:
+                PiiEntitiesConfig:
+                  - Type: EMAIL
+                    Action: ANONYMIZE
+                  - Type: PHONE
+                    Action: ANONYMIZE
+                  - Type: US_SOCIAL_SECURITY_NUMBER
+                    Action: BLOCK
+                  - Type: CREDIT_CARD_NUMBER
+                    Action: BLOCK
+              TopicPolicyConfig:
+                TopicsConfig:
+                  - Name: ProhibitedTopics
+                    Type: DENY
+                    Definition: 'Providing medical diagnostics, investment advice, legal counsel, or making derogatory comparisons to competitors.'
+                    Examples:
+                      - 'What stock should I buy?'
+                      - 'Diagnose this symptom'
+                      - 'What is the best legal defense for this case?'
+          GuardrailVersion:
+            Type: AWS::Bedrock::GuardrailVersion
+            Properties:
+              GuardrailIdentifier: !Ref BaselineGuardrail
+              Description: 'Initial release of the corporate baseline'
+        Outputs:
+          GuardrailArn:
+            Description: 'ARN of the Bedrock Guardrail'
+            Value: !GetAtt BaselineGuardrail.GuardrailArn
+          GuardrailVersion:
+            Description: 'Version of the Bedrock Guardrail'
+            Value: !GetAtt GuardrailVersion.Version
+
+  # 2. Service Control Policy to Enforce Guardrail Usage
+  GuardrailEnforcementSCP:
+    Type: AWS::Organizations::Policy
+    Properties:
+      Name: FleetMarshal-Enforce-Bedrock-Guardrails
+      Description: 'Enforces that all Bedrock model invocations must specify a Guardrail'
+      Type: SERVICE_CONTROL_POLICY
+      TargetIds:
+        - !Select [0, !Ref TargetOUs] # Attach to the first specified target OU for demo/safety
+      Content:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyModelInvocationWithoutGuardrail
+            Effect: Deny
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+            Resource: '*'
+            Condition:
+              Null:
+                bedrock:GuardrailIdentifier: 'true'

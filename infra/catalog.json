@@ -1,0 +1,812 @@
+{
+  "getApprovedSettings": {
+    "handler": "approved_settings.get_all",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "settings",
+        "auth": true
+      }
+    ]
+  },
+  "seedApprovedSettings": {
+    "handler": "approved_settings.seed_settings",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "settings/seed",
+        "auth": true
+      }
+    ]
+  },
+  "getConnections": {
+    "handler": "connections.get_all",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "connections",
+        "auth": true
+      }
+    ]
+  },
+  "createConnection": {
+    "handler": "connections.create",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "connections",
+        "auth": true
+      }
+    ]
+  },
+  "updateConnection": {
+    "handler": "connections.connection_http",
+    "routes": [
+      {
+        "method": "PUT",
+        "path": "connections/{id}",
+        "auth": true
+      },
+      {
+        "method": "POST",
+        "path": "connections/{id}/update-stack",
+        "auth": true
+      }
+    ],
+    "mgmt_template": true
+  },
+  "deleteConnection": {
+    "handler": "connections.delete",
+    "routes": [
+      {
+        "method": "DELETE",
+        "path": "connections/{id}",
+        "auth": true
+      }
+    ]
+  },
+  "scanOrganization": {
+    "handler": "scan.trigger_scan",
+    "timeout": 10,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "scan/{connectionId}",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "SCAN_WORKER_FUNCTION": "scanWorker"
+    }
+  },
+  "scanWorker": {
+    "handler": "scan.scan_worker",
+    "timeout": 300,
+    "memory": 1024,
+    "env_refs": {
+      "SCAN_WORKER_FUNCTION": "scanWorker"
+    }
+  },
+  "getScanStatus": {
+    "handler": "scan.get_scan_status",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "scan-status/{connectionId}",
+        "auth": true
+      }
+    ]
+  },
+  "getScanResults": {
+    "handler": "scan.get_results",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "scan/{connectionId}",
+        "auth": true
+      }
+    ]
+  },
+  "getJob": {
+    "handler": "jobs.get_job_handler",
+    "timeout": 10,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "jobs/{jobId}",
+        "auth": true
+      }
+    ]
+  },
+  "remediateIssue": {
+    "handler": "remediation.remediate",
+    "timeout": 10,
+    "memory": 512,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "remediate",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "REMEDIATE_WORKER_FUNCTION": "remediateWorker"
+    }
+  },
+  "remediateWorker": {
+    "handler": "remediation.remediate_worker",
+    "timeout": 120,
+    "memory": 1024
+  },
+  "revertRemediation": {
+    "handler": "revert.revert_handler",
+    "timeout": 10,
+    "memory": 512,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "revert",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "REVERT_WORKER_FUNCTION": "revertWorker"
+    }
+  },
+  "revertWorker": {
+    "handler": "revert.revert_worker",
+    "timeout": 120,
+    "memory": 1024
+  },
+  "revertAll": {
+    "handler": "revert.revert_all_handler",
+    "timeout": 10,
+    "memory": 512,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "revert-all",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "REVERT_ALL_WORKER_FUNCTION": "revertAllWorker"
+    }
+  },
+  "revertAllWorker": {
+    "handler": "revert.revert_all_worker",
+    "timeout": 300,
+    "memory": 1024
+  },
+  "scheduledRevert": {
+    "handler": "scheduled_revert.handler",
+    "timeout": 300,
+    "memory": 1024,
+    "schedule": {
+      "expression": "cron(0 5 * * ? *)",
+      "description": "Nightly scheduled revert"
+    }
+  },
+  "resetDemo": {
+    "handler": "reset_demo.handler",
+    "timeout": 900,
+    "memory": 1024,
+    "schedule": {
+      "expression": "cron(0 5 * * ? *)",
+      "description": "Nightly demo environment reset (midnight EST)"
+    }
+  },
+  "createCheckoutSession": {
+    "handler": "billing.create_checkout_session",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "billing/subscribe",
+        "auth": true
+      }
+    ]
+  },
+  "createPortalSession": {
+    "handler": "billing.create_portal_session",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "billing/portal",
+        "auth": true
+      }
+    ]
+  },
+  "getBillingStatus": {
+    "handler": "billing.get_billing_status",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "billing/status",
+        "auth": true
+      }
+    ]
+  },
+  "billingWebhook": {
+    "handler": "billing_webhook.handler",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "billing/webhook",
+        "auth": false
+      }
+    ]
+  },
+  "reportUsage": {
+    "handler": "report_usage.handler",
+    "timeout": 60,
+    "schedule": {
+      "expression": "cron(0 6 * * ? *)",
+      "description": "Nightly Stripe metered usage reporting (1am EST)"
+    }
+  },
+  "costSnapshot": {
+    "handler": "cost_tracker.handler",
+    "timeout": 60,
+    "schedule": {
+      "expression": "cron(0 7 * * ? *)",
+      "description": "Nightly AWS cost snapshot (2am EST)"
+    }
+  },
+  "getCostSummary": {
+    "handler": "cost_tracker.get_cost_summary",
+    "timeout": 15,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "admin/costs",
+        "auth": true
+      }
+    ]
+  },
+  "getPlatformCustomers": {
+    "handler": "platform_admin.get_customers",
+    "timeout": 15,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "platform/customers",
+        "auth": true
+      }
+    ]
+  },
+  "checkTrialExpirations": {
+    "handler": "offboarding.check_trial_expirations",
+    "timeout": 120,
+    "schedule": {
+      "expression": "cron(0 8 * * ? *)",
+      "description": "Nightly trial expiration check and data purge (3am EST)"
+    }
+  },
+  "exportTenantData": {
+    "handler": "offboarding.export_tenant_data",
+    "timeout": 29,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "admin/export",
+        "auth": true
+      }
+    ]
+  },
+  "getProfile": {
+    "handler": "users.profile_http",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "profile",
+        "auth": true
+      },
+      {
+        "method": "POST",
+        "path": "auth/session",
+        "auth": true
+      }
+    ]
+  },
+  "postConfirmation": {
+    "handler": "users.create_user_trigger",
+    "cognito_trigger": "PostConfirmation"
+  },
+  "getOrganizationDetails": {
+    "handler": "organization.get_details",
+    "timeout": 29,
+    "memory": 512,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "organization/{connectionId}",
+        "auth": true
+      }
+    ]
+  },
+  "inventoryApi": {
+    "handler": "inventory.handler",
+    "timeout": 120,
+    "memory": 512,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "inventory/{connectionId}",
+        "auth": true
+      },
+      {
+        "method": "POST",
+        "path": "inventory/{connectionId}/capture",
+        "auth": true
+      },
+      {
+        "method": "POST",
+        "path": "inventory/{connectionId}/restore",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "INVENTORY_FUNCTION": "inventoryApi"
+    }
+  },
+  "createAdoptionPlan": {
+    "handler": "adoption.create_plan",
+    "timeout": 29,
+    "memory": 512,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "adoption/plans",
+        "auth": true
+      }
+    ]
+  },
+  "listAdoptionPlans": {
+    "handler": "adoption.list_plans",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "adoption/plans",
+        "auth": true
+      }
+    ]
+  },
+  "getAdoptionPlan": {
+    "handler": "adoption.get_plan",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "adoption/plans/{planId}",
+        "auth": true
+      }
+    ]
+  },
+  "updateAdoptionPlan": {
+    "handler": "adoption.update_plan",
+    "routes": [
+      {
+        "method": "PUT",
+        "path": "adoption/plans/{planId}",
+        "auth": true
+      }
+    ]
+  },
+  "discoverAdoptionPlan": {
+    "handler": "adoption.discover",
+    "timeout": 29,
+    "memory": 512,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "adoption/plans/{planId}/discover",
+        "auth": true
+      }
+    ]
+  },
+  "getAdoptionFindings": {
+    "handler": "adoption.get_findings",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "adoption/plans/{planId}/findings",
+        "auth": true
+      }
+    ]
+  },
+  "prepareAdoptionPlan": {
+    "handler": "adoption.prepare",
+    "timeout": 29,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "adoption/plans/{planId}/prepare",
+        "auth": true
+      }
+    ]
+  },
+  "executeAdoptionWave": {
+    "handler": "adoption.execute_wave",
+    "timeout": 29,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "adoption/plans/{planId}/waves/{waveId}/execute",
+        "auth": true
+      }
+    ]
+  },
+  "getAdoptionEvents": {
+    "handler": "adoption.get_events",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "adoption/plans/{planId}/events",
+        "auth": true
+      }
+    ]
+  },
+  "importOrgIac": {
+    "handler": "adoption.export_iac",
+    "timeout": 29,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "organization/{connectionId}/iac/import",
+        "auth": true
+      }
+    ]
+  },
+  "mutateOrgOu": {
+    "handler": "adoption.mutate_ou",
+    "timeout": 29,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "organization/{connectionId}/ou",
+        "auth": true
+      }
+    ]
+  },
+  "getAuditTrail": {
+    "handler": "audit_handler.get_audit_trail",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "audit",
+        "auth": true
+      }
+    ]
+  },
+  "getImpactAssessment": {
+    "handler": "impact.get_impact",
+    "timeout": 10,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "impact/{connectionId}/{settingId}",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "IMPACT_WORKER_FUNCTION": "impactWorker"
+    }
+  },
+  "impactWorker": {
+    "handler": "impact.impact_worker",
+    "timeout": 120,
+    "memory": 1024
+  },
+  "scheduledScan": {
+    "handler": "scheduled_scan.handler",
+    "timeout": 300,
+    "schedule": {
+      "expression": "rate(24 hours)",
+      "description": "Automated compliance scan"
+    }
+  },
+  "getScanHistory": {
+    "handler": "scan_history.handler",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "scan-history/{connectionId}",
+        "auth": true
+      }
+    ]
+  },
+  "updateTenant": {
+    "handler": "users.update_tenant",
+    "routes": [
+      {
+        "method": "PUT",
+        "path": "tenant",
+        "auth": true
+      }
+    ]
+  },
+  "listTenantMembers": {
+    "handler": "users.list_tenant_members",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "tenant/members",
+        "auth": true
+      }
+    ]
+  },
+  "updateMemberRole": {
+    "handler": "users.update_member_role",
+    "routes": [
+      {
+        "method": "PUT",
+        "path": "tenant/members/{email}",
+        "auth": true
+      }
+    ]
+  },
+  "removeMember": {
+    "handler": "users.remove_member",
+    "routes": [
+      {
+        "method": "DELETE",
+        "path": "tenant/members/{email}",
+        "auth": true
+      }
+    ]
+  },
+  "createInvitation": {
+    "handler": "invitations.create_invitation",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "invitations",
+        "auth": true
+      }
+    ]
+  },
+  "listInvitations": {
+    "handler": "invitations.list_invitations",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "invitations",
+        "auth": true
+      }
+    ]
+  },
+  "acceptInvitation": {
+    "handler": "invitations.accept_invitation",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "invitations/accept",
+        "auth": true
+      }
+    ]
+  },
+  "deleteInvitation": {
+    "handler": "invitations.delete_invitation",
+    "routes": [
+      {
+        "method": "DELETE",
+        "path": "invitations/{token}",
+        "auth": true
+      }
+    ]
+  },
+  "getSnapshots": {
+    "handler": "snapshot.list_snapshots_handler",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "snapshots/{connectionId}",
+        "auth": true
+      }
+    ]
+  },
+  "getAssetSummary": {
+    "handler": "asset_inventory.get_summary",
+    "timeout": 15,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "assets/summary",
+        "auth": true
+      }
+    ]
+  },
+  "getAssetsByType": {
+    "handler": "asset_inventory.get_by_type",
+    "timeout": 15,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "assets/by-type",
+        "auth": true
+      }
+    ]
+  },
+  "generateAssetReport": {
+    "handler": "asset_inventory.generate_report",
+    "timeout": 10,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "assets/report",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "REPORT_WORKER_FUNCTION": "assetReportWorker"
+    }
+  },
+  "assetReportWorker": {
+    "handler": "asset_inventory.generate_report_worker",
+    "timeout": 60,
+    "memory": 1024
+  },
+  "applyPolicy": {
+    "handler": "policy.apply_policy",
+    "timeout": 29,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "policy/apply",
+        "auth": true
+      }
+    ],
+    "env_refs": {
+      "POLICY_WORKER_FUNCTION": "applyPolicyWorker"
+    },
+    "policies": true
+  },
+  "applyPolicyWorker": {
+    "handler": "policy.apply_policy_worker",
+    "timeout": 300,
+    "memory": 1024,
+    "policies": true
+  },
+  "getPolicyStatus": {
+    "handler": "policy.get_status",
+    "timeout": 15,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "policy/status/{orgId}",
+        "auth": true
+      }
+    ],
+    "policies": true
+  },
+  "getPolicySettings": {
+    "handler": "policy.get_policy_settings",
+    "timeout": 15,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "policy/settings/{orgId}",
+        "auth": true
+      }
+    ],
+    "policies": true
+  },
+  "policyCallback": {
+    "handler": "policy.callback",
+    "timeout": 10,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "policy/callback",
+        "auth": false
+      }
+    ],
+    "callback_token": true
+  },
+  "getPolicyHistory": {
+    "handler": "policy.get_history",
+    "timeout": 15,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "policy/history/{orgId}",
+        "auth": true
+      }
+    ],
+    "policies": true
+  },
+  "rollbackPolicy": {
+    "handler": "policy.rollback",
+    "timeout": 29,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "policy/rollback",
+        "auth": true
+      }
+    ],
+    "policies": true
+  },
+  "createSamlIdp": {
+    "handler": "saml.create_idp",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "admin/saml/idp",
+        "auth": true
+      }
+    ]
+  },
+  "listSamlIdps": {
+    "handler": "saml.list_idps",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "admin/saml/idp",
+        "auth": true
+      }
+    ]
+  },
+  "deleteSamlIdp": {
+    "handler": "saml.delete_idp",
+    "routes": [
+      {
+        "method": "DELETE",
+        "path": "admin/saml/idp/{name}",
+        "auth": true
+      }
+    ]
+  },
+  "resolveSamlIdp": {
+    "handler": "saml.resolve_idp",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "saml/resolve-idp",
+        "auth": false
+      }
+    ]
+  },
+  "terraformRepos": {
+    "handler": "terraform_repos.http",
+    "timeout": 29,
+    "memory": 512,
+    "github_contents": true,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "terraform-repos",
+        "auth": true
+      },
+      {
+        "method": "POST",
+        "path": "terraform-repos",
+        "auth": true
+      },
+      {
+        "method": "GET",
+        "path": "terraform-repos/{id}",
+        "auth": true
+      },
+      {
+        "method": "PUT",
+        "path": "terraform-repos/{id}",
+        "auth": true
+      },
+      {
+        "method": "DELETE",
+        "path": "terraform-repos/{id}",
+        "auth": true
+      },
+      {
+        "method": "POST",
+        "path": "terraform-repos/{id}/discover",
+        "auth": true
+      },
+      {
+        "method": "POST",
+        "path": "terraform-repos/{id}/propose",
+        "auth": true
+      }
+    ]
+  }
+}

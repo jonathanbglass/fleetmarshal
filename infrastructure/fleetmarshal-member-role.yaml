@@ -1,0 +1,202 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'FleetMarshal Member Account Role - Deployed via StackSets'
+
+Parameters:
+  ManagementAccountId:
+    Type: String
+    Description: 'The AWS Account ID of the Management/Delegated Admin account that runs FleetMarshal.'
+    AllowedPattern: '^\d{12}$'
+  ConnectedAccountId:
+    Type: String
+    Description: 'The AWS Account ID of the connected org management account (where FleetMarshalRole is assumed from).'
+    AllowedPattern: '^\d{12}$'
+    Default: '000000000000'
+
+Resources:
+  FleetMarshalSecurityRemediationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FleetMarshal-SecurityRemediation
+      Description: 'Role assumed by FleetMarshal to scan and remediate security issues.'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:aws:iam::${ConnectedAccountId}:role/FleetMarshalRole'
+            Action: 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - 'arn:aws:iam::aws:policy/SecurityAudit'
+      Policies:
+        - PolicyName: FleetMarshalScanPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ExtraReadPermissions
+                Effect: Allow
+                Action:
+                  - 'iam:GetAccountPasswordPolicy'
+                  - 'iam:GetAccountSummary'
+                  - 'iam:ListVirtualMFADevices'
+                  - 'iam:GetLoginProfile'
+                  - 'iam:ListUsers'
+                  - 'iam:ListAccessKeys'
+                  - 'dynamodb:ListTables'
+                  - 'dynamodb:DescribeContinuousBackups'
+                  - 'logs:DescribeMetricFilters'
+                  - 'logs:DescribeLogGroups'
+                  - 'cloudwatch:DescribeAlarms'
+                  - 's3:ListAllMyBuckets'
+                  - 's3:ListBucket'
+                  - 's3:GetBucketLogging'
+                  - 's3:GetEncryptionConfiguration'
+                Resource: '*'
+              - Sid: ResourceInventoryPermissions
+                Effect: Allow
+                Action:
+                  - 'resource-explorer-2:Search'
+                  - 'resource-explorer-2:ListIndexes'
+                  - 'resource-explorer-2:GetIndex'
+                  - 'config:ListDiscoveredResources'
+                  - 'cloudcontrol:ListResources'
+                  - 'ec2:Describe*'
+                  - 'ec2:GetInstanceMetadataDefaults'
+                  - 'ec2:GetImageBlockPublicAccessState'
+                  - 'ec2:GetSnapshotBlockPublicAccessState'
+                  - 'rds:Describe*'
+                  - 'access-analyzer:ListAnalyzers'
+                  - 'access-analyzer:GetAnalyzer'
+                  - 'account:GetAlternateContact'
+                Resource: '*'
+        - PolicyName: FleetMarshalRemediationPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: S3Remediation
+                Effect: Allow
+                Action:
+                  - 's3:PutBucketPublicAccessBlock'
+                  - 's3:PutAccountPublicAccessBlock'
+                  - 's3:PutEncryptionConfiguration'
+                Resource: '*'
+              - Sid: EBSRemediation
+                Effect: Allow
+                Action:
+                  - 'ec2:EnableEbsEncryptionByDefault'
+                  - 'ec2:DisableEbsEncryptionByDefault'
+                  - 'ec2:GetEbsEncryptionByDefault'
+                  - 'ec2:ModifyInstanceMetadataDefaults'
+                  - 'ec2:ModifyInstanceMetadataOptions'
+                  - 'ec2:EnableImageBlockPublicAccess'
+                  - 'ec2:DisableImageBlockPublicAccess'
+                  - 'ec2:EnableSnapshotBlockPublicAccess'
+                  - 'ec2:DisableSnapshotBlockPublicAccess'
+                Resource: '*'
+              - Sid: IAMRemediation
+                Effect: Allow
+                Action:
+                  - 'iam:UpdateAccountPasswordPolicy'
+                  - 'iam:DeleteAccountPasswordPolicy'
+                  - 'iam:SetSecurityTokenServicePreferences'
+                Resource: '*'
+              - Sid: AccountContactRemediation
+                Effect: Allow
+                Action:
+                  - 'account:GetAlternateContact'
+                  - 'account:PutAlternateContact'
+                  - 'account:DeleteAlternateContact'
+                Resource: '*'
+              - Sid: AccessAnalyzerRemediation
+                Effect: Allow
+                Action:
+                  - 'access-analyzer:ListAnalyzers'
+                  - 'access-analyzer:CreateAnalyzer'
+                  - 'access-analyzer:DeleteAnalyzer'
+                  - 'access-analyzer:TagResource'
+                Resource: '*'
+              - Sid: DynamoDBRemediation
+                Effect: Allow
+                Action:
+                  - 'dynamodb:UpdateContinuousBackups'
+                Resource: '*'
+              - Sid: CloudTrailRemediation
+                Effect: Allow
+                Action:
+                  - 'cloudtrail:CreateTrail'
+                  - 'cloudtrail:UpdateTrail'
+                  - 'cloudtrail:StartLogging'
+                Resource: '*'
+              - Sid: LoggingRemediation
+                Effect: Allow
+                Action:
+                  - 's3:PutBucketLogging'
+                  - 's3:PutBucketPolicy'
+                  - 's3:CreateBucket'
+                Resource: '*'
+              - Sid: MonitoringRemediation
+                Effect: Allow
+                Action:
+                  - 'logs:PutMetricFilter'
+                  - 'cloudwatch:PutMetricAlarm'
+                  - 'sns:CreateTopic'
+                  - 'guardduty:ListDetectors'
+                  - 'guardduty:GetDetector'
+                  - 'guardduty:CreateDetector'
+                  - 'guardduty:UpdateDetector'
+                  - 'guardduty:DeleteDetector'
+                  - 'securityhub:DescribeHub'
+                  - 'securityhub:EnableSecurityHub'
+                  - 'securityhub:DisableSecurityHub'
+                  - 'securityhub:GetEnabledStandards'
+                  - 'securityhub:DescribeStandards'
+                  - 'securityhub:BatchEnableStandards'
+                  - 'securityhub:BatchDisableStandards'
+                Resource: '*'
+              - Sid: ConfigRemediation
+                Effect: Allow
+                Action:
+                  - 'config:DescribeConfigurationRecorders'
+                  - 'config:DescribeConfigurationRecorderStatus'
+                  - 'config:DescribeDeliveryChannels'
+                  - 'config:PutConfigurationRecorder'
+                  - 'config:PutDeliveryChannel'
+                  - 'config:StartConfigurationRecorder'
+                  - 'config:StopConfigurationRecorder'
+                  - 'config:DeleteConfigurationRecorder'
+                  - 'config:DeleteDeliveryChannel'
+                Resource: '*'
+              - Sid: ConfigRecorderReadRole
+                Effect: Allow
+                Action: 'iam:GetRole'
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/FleetMarshal-ConfigRecorderRole'
+              - Sid: ConfigRecorderCreateRole
+                Effect: Allow
+                Action:
+                  - 'iam:CreateRole'
+                  - 'iam:PutRolePermissionsBoundary'
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/FleetMarshal-ConfigRecorderRole'
+                Condition:
+                  StringEquals:
+                    'iam:PermissionsBoundary': 'arn:aws:iam::aws:policy/service-role/AWS_ConfigRole'
+              - Sid: ConfigRecorderAttachPolicy
+                Effect: Allow
+                Action: 'iam:AttachRolePolicy'
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/FleetMarshal-ConfigRecorderRole'
+                Condition:
+                  StringEquals:
+                    'iam:PermissionsBoundary': 'arn:aws:iam::aws:policy/service-role/AWS_ConfigRole'
+                    'iam:PolicyARN': 'arn:aws:iam::aws:policy/service-role/AWS_ConfigRole'
+              - Sid: ConfigRecorderPassRole
+                Effect: Allow
+                Action: 'iam:PassRole'
+                Resource: !Sub 'arn:aws:iam::${AWS::AccountId}:role/FleetMarshal-ConfigRecorderRole'
+                Condition:
+                  StringEquals:
+                    'iam:PassedToService': 'config.amazonaws.com'
+
+Outputs:
+  ManagementAccountId:
+    Description: >
+      FleetMarshal SaaS account recorded for this stack. The member role trusts
+      FleetMarshalRole in ConnectedAccountId, which is the org management account.
+    Value: !Ref ManagementAccountId

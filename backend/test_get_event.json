@@ -1,0 +1,9 @@
+{
+    "requestContext": {
+        "authorizer": {
+            "claims": {
+                "email": "testuser4@example.com"
+            }
+        }
+    }
+}

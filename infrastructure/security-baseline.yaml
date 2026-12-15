@@ -1,0 +1,356 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  FleetMarshal Security Baseline — Enforces up to 7 controls.
+  Set ControlTowerManaged=true to skip controls that Control Tower already provides.
+
+Parameters:
+  ControlTowerManaged:
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: >-
+      Set to true if this organization is managed by AWS Control Tower.
+      This skips CloudTrail, Config Rules, and S3 BPA (already provided by CT).
+
+Conditions:
+  NotControlTower: !Equals [!Ref ControlTowerManaged, 'false']
+
+Resources:
+  # =========================================================================
+  # Control 1: S3 Block Public Access (Account Level)  [storage-1]
+  # Skipped for Control Tower — CT enforces via SCP guardrail
+  # =========================================================================
+  AccountPublicAccessBlock:
+    Type: AWS::S3::AccountPublicAccessBlock
+    Condition: NotControlTower
+    Properties:
+      AccountPublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  # =========================================================================
+  # Control 2: EBS Encryption by Default (Custom Resource)  [storage-3]
+  # Always deployed — CT only detects, does not enforce
+  # =========================================================================
+  EBSEncryptionExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: FleetMarshal-EBSEncryption-Execution
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: EBSEncryptionPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:EnableEbsEncryptionByDefault
+                  - ec2:GetEbsEncryptionByDefault
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: '*'
+
+  EnableEncryptionLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: FleetMarshal-EnableEBSEncryption
+      Handler: index.lambda_handler
+      Role: !GetAtt EBSEncryptionExecutionRole.Arn
+      Runtime: python3.9
+      Timeout: 60
+      Code:
+        ZipFile: |
+          import boto3
+          import cfnresponse
+          import logging
+
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          def lambda_handler(event, context):
+              logger.info(f"Event: {event}")
+              responseData = {}
+              try:
+                  if event['RequestType'] in ['Create', 'Update']:
+                      ec2 = boto3.client('ec2')
+                      status = ec2.get_ebs_encryption_by_default()
+                      if not status['EbsEncryptionByDefault']:
+                          logger.info("Enabling EBS Encryption by Default...")
+                          ec2.enable_ebs_encryption_by_default()
+                          responseData['Message'] = "EBS Encryption Enabled"
+                      else:
+                          logger.info("EBS Encryption is already enabled.")
+                          responseData['Message'] = "EBS Encryption already enabled"
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, responseData)
+              except Exception as e:
+                  logger.error(f"Error: {str(e)}")
+                  responseData['Error'] = str(e)
+                  cfnresponse.send(event, context, cfnresponse.FAILED, responseData)
+
+  EnableEBSEncryptionResource:
+    Type: Custom::EnableEbsEncryption
+    Properties:
+      ServiceToken: !GetAtt EnableEncryptionLambda.Arn
+
+  # =========================================================================
+  # Control 3: IAM Password Policy  [iam-5]
+  # Always deployed — CT does not enforce password policy
+  # =========================================================================
+  AccountPasswordPolicy:
+    Type: AWS::IAM::AccountPasswordPolicy
+    Properties:
+      RequireUppercaseCharacters: true
+      RequireLowercaseCharacters: true
+      RequireNumbers: true
+      RequireSymbols: true
+      MinimumPasswordLength: 14
+      MaxPasswordAge: 90
+      PasswordReusePrevention: 24
+      AllowUsersToChangePassword: true
+
+  # =========================================================================
+  # Control 4: CloudTrail — Multi-Region + Log Validation  [logging-1, logging-2]
+  # Skipped for Control Tower — CT deploys an organization-wide trail
+  # =========================================================================
+  CloudTrailAccessLogsBucket:
+    Type: AWS::S3::Bucket
+    Condition: NotControlTower
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'fleetmarshal-cloudtrail-${AWS::AccountId}-access-logs'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: RetainAccessLogs90Days
+            Status: Enabled
+            ExpirationInDays: 90
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerPreferred
+
+  CloudTrailAccessLogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: NotControlTower
+    Properties:
+      Bucket: !Ref CloudTrailAccessLogsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: S3ServerAccessLogsPolicy
+            Effect: Allow
+            Principal:
+              Service: logging.s3.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub '${CloudTrailAccessLogsBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref 'AWS::AccountId'
+
+  CloudTrailLogsBucket:
+    Type: AWS::S3::Bucket
+    Condition: NotControlTower
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'fleetmarshal-cloudtrail-${AWS::AccountId}'
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LoggingConfiguration:
+        DestinationBucketName: !Ref CloudTrailAccessLogsBucket
+        LogFilePrefix: cloudtrail-access/
+      LifecycleConfiguration:
+        Rules:
+          - Id: RetainLogs365Days
+            Status: Enabled
+            ExpirationInDays: 365
+
+  CloudTrailLogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: NotControlTower
+    Properties:
+      Bucket: !Ref CloudTrailLogsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AWSCloudTrailAclCheck
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:GetBucketAcl
+            Resource: !GetAtt CloudTrailLogsBucket.Arn
+          - Sid: AWSCloudTrailWrite
+            Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub '${CloudTrailLogsBucket.Arn}/AWSLogs/${AWS::AccountId}/*'
+            Condition:
+              StringEquals:
+                s3:x-amz-acl: bucket-owner-full-control
+
+  CloudTrailLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: NotControlTower
+    Properties:
+      LogGroupName: /fleetmarshal/cloudtrail
+      RetentionInDays: 90
+
+  CloudTrailLogsRole:
+    Type: AWS::IAM::Role
+    Condition: NotControlTower
+    Properties:
+      RoleName: FleetMarshal-CloudTrailToCloudWatch
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudtrail.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CloudTrailToCloudWatch
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt CloudTrailLogGroup.Arn
+
+  FleetMarshalTrail:
+    Type: AWS::CloudTrail::Trail
+    Condition: NotControlTower
+    DependsOn: CloudTrailLogsBucketPolicy
+    Properties:
+      TrailName: FleetMarshal-SecurityTrail
+      IsLogging: true
+      IsMultiRegionTrail: true
+      EnableLogFileValidation: true
+      S3BucketName: !Ref CloudTrailLogsBucket
+      CloudWatchLogsLogGroupArn: !GetAtt CloudTrailLogGroup.Arn
+      CloudWatchLogsRoleArn: !GetAtt CloudTrailLogsRole.Arn
+
+  # =========================================================================
+  # Control 5: Unauthorized API Calls Alarm  [monitor-1]
+  # Metric filter only deploys for non-CT orgs (needs our CloudTrail log group).
+  # SNS topic + alarm always deploy. For CT orgs, manually create a metric
+  # filter against your CT log group (e.g. aws-controltower/CloudTrailLogs).
+  # =========================================================================
+  UnauthorizedAPIMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Condition: NotControlTower
+    Properties:
+      LogGroupName: !Ref CloudTrailLogGroup
+      FilterPattern: '{ ($.errorCode = "*UnauthorizedAccess*") || ($.errorCode = "AccessDenied*") }'
+      MetricTransformations:
+        - MetricNamespace: FleetMarshal/SecurityAlarms
+          MetricName: UnauthorizedAPICalls
+          MetricValue: '1'
+          DefaultValue: 0
+
+  UnauthorizedAPIAlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: FleetMarshal-UnauthorizedAPICalls
+      DisplayName: Unauthorized API Calls Alert
+
+  UnauthorizedAPIAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: FleetMarshal-UnauthorizedAPICalls
+      AlarmDescription: >-
+        Alarm triggered when unauthorized API calls are detected.
+        This satisfies CIS Benchmark 3.1.
+      Namespace: FleetMarshal/SecurityAlarms
+      MetricName: UnauthorizedAPICalls
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref UnauthorizedAPIAlarmTopic
+
+  # =========================================================================
+  # Control 6: Root User Monitoring (Config Rules)  [iam-1]
+  # Skipped for Control Tower — CT deploys these as detective guardrails
+  # =========================================================================
+  RootMfaRule:
+    Type: AWS::Config::ConfigRule
+    Condition: NotControlTower
+    Properties:
+      ConfigRuleName: root-account-mfa-enabled
+      Description: 'Checks whether the root user of your AWS account requires MFA for Console sign-in.'
+      Source:
+        Owner: AWS
+        SourceIdentifier: ROOT_ACCOUNT_MFA_ENABLED
+
+  RootAccessKeyRule:
+    Type: AWS::Config::ConfigRule
+    Condition: NotControlTower
+    Properties:
+      ConfigRuleName: iam-root-access-key-check
+      Description: 'Checks whether the root user access key is available. The rule is COMPLIANT if the root user access key does not exist.'
+      Source:
+        Owner: AWS
+        SourceIdentifier: IAM_ROOT_ACCESS_KEY_CHECK
+
+  # =========================================================================
+  # Control 7: Access Key Rotation Monitoring (Config Rule)  [iam-3]
+  # Skipped for Control Tower — CT can deploy this as a detective guardrail
+  # =========================================================================
+  AccessKeyRotationRule:
+    Type: AWS::Config::ConfigRule
+    Condition: NotControlTower
+    Properties:
+      ConfigRuleName: access-keys-rotated
+      Description: 'Checks whether active IAM access keys are rotated within 90 days.'
+      Source:
+        Owner: AWS
+        SourceIdentifier: ACCESS_KEYS_ROTATED
+      InputParameters:
+        maxAccessKeyAge: '90'
+
+Outputs:
+  CloudTrailBucket:
+    Condition: NotControlTower
+    Description: S3 bucket receiving CloudTrail logs
+    Value: !Ref CloudTrailLogsBucket
+
+  CloudTrailArn:
+    Condition: NotControlTower
+    Description: ARN of the multi-region CloudTrail
+    Value: !GetAtt FleetMarshalTrail.Arn
+
+  AlarmTopicArn:
+    Description: SNS topic for unauthorized API call alerts (subscribe to receive notifications)
+    Value: !Ref UnauthorizedAPIAlarmTopic
