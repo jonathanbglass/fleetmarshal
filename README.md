@@ -33,7 +33,7 @@ bash scripts/bootstrap.sh --yes
 
 That creates the state bucket, the S3 lock file lifecycle, the GitHub OIDC deploy role, and the deploy policy. It sets three Actions variables: `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, and `TF_STATE_KMS_KEY_ARN`. Region, billing, DNS, SES, WAF, and the landing zone come from [`fleetmarshal.yaml`](fleetmarshal.yaml). Leave those features off for this first run. `--dry-run` prints the plan and does not write.
 
-`bash scripts/preflight.sh` checks credentials, the region, `fleetmarshal.yaml`, the state bucket, the callback parameter, the Route 53 zone when DNS is on, SES when mail is on, and the tool versions. Each failure says what to change. The deploy workflows run the same check before apply.
+`bash scripts/preflight.sh` checks credentials, the region, `fleetmarshal.yaml`, the state bucket, the callback parameter, DNS, SES, and the tool versions. Each failure says what to change. A missing Route 53 zone is a warning when `dns.domain_name` is set and `dns.zone_id` is empty, because apply creates that zone. Preflight fails when `dns.zone_id` is set and that zone does not exist. With `ses.enabled` true, an identity that is not created or not verified yet, and an account still in the SES sandbox, are warnings so the first apply can create the identity. Preflight still fails when the SES domain is missing or SES cannot be queried. Warnings do not stop apply. The deploy workflows run the same check before apply.
 
 ### 3. Let GitHub Actions deploy
 
@@ -49,7 +49,7 @@ In an organization, also deploy `infrastructure/fleetmarshal-member-role.yaml` a
 
 Run a scan from the connection.
 
-After the site is up, `bash scripts/smoke.sh` checks that the site loads, the API answers, Cognito sign-in works, and a scan starts for a connected test account. Put the password in `SMOKE_PASSWORD`. Also set `SMOKE_APP_URL`, `SMOKE_API_URL`, `SMOKE_USERNAME`, `SMOKE_CLIENT_ID`, and `SMOKE_CONNECTION_ID`. On a push to `main`, the frontend workflow runs that smoke test only when the repository variable `SMOKE_APP_URL` is set. `SMOKE_PASSWORD` is a repository secret, not a variable.
+After the site is up, `bash scripts/smoke.sh` checks that the site loads, the API answers, Cognito sign-in works, and a scan starts for a connected test account. Put the password in `SMOKE_PASSWORD`. Also set `SMOKE_APP_URL`, `SMOKE_API_URL`, `SMOKE_USERNAME`, `SMOKE_CLIENT_ID`, `SMOKE_USER_POOL_ID`, and `SMOKE_CONNECTION_ID`. Sign-in uses `USER_SRP_AUTH`, the same SRP flow the production app client allows (`ALLOW_USER_SRP_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`, no client secret). The smoke user needs a permanent password and no MFA. On a push to `main`, and when you run the frontend workflow by hand (`workflow_dispatch`), the smoke test runs only when the repository variable `SMOKE_APP_URL` is set. It is skipped when that variable is unset. `SMOKE_PASSWORD` is a repository secret, not a variable.
 
 Local development, variable tables, and the policies repository are below. They are not required for this deploy.
 

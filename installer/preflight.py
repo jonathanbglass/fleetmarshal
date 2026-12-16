@@ -1,4 +1,4 @@
-"""Checks to run before apply. Each failure says what to change."""
+"""Checks to run before apply. Each failure says what to change. Warnings do not stop apply."""
 import os
 import re
 import sys
@@ -28,6 +28,10 @@ def fail(name, message):
 
 def skip(name, message):
     return _result(name, "skip", message)
+
+
+def warn(name, message):
+    return _result(name, "warn", message)
 
 
 def check_python(version_info=None):
@@ -168,15 +172,24 @@ def check_callback_parameter(ssm, name=CALLBACK_PARAMETER):
 
 
 def check_zone(route53, data):
+    # local.manage_zone in infra/locals.tf is domain_name set and route53_zone_id
+    # empty. That apply creates the zone. dns.zone_id reuses a zone and does not create one.
     dns = data.get("dns") or {}
-    domain = (dns.get("domain_name") or "").strip()
+    domain = (dns.get("domain_name") or "").strip().rstrip(".").lower()
     zone_id = (dns.get("zone_id") or "").strip()
-    hostname = (dns.get("frontend_hostname") or "").strip()
-    if not domain and not zone_id and not hostname:
+    frontend = (dns.get("frontend_hostname") or "").strip()
+    api_host = (dns.get("api_hostname") or "").strip()
+    if not domain and not zone_id and not frontend and not api_host:
         return skip(
             "zone",
             "DNS is off in fleetmarshal.yaml. The first deploy uses the CloudFront hostname. "
             "Set the registrar name servers only after you turn dns.domain_name on.",
+        )
+    if not domain and not zone_id:
+        return fail(
+            "zone",
+            "dns.frontend_hostname or dns.api_hostname is set, but dns.domain_name and dns.zone_id are empty. "
+            "Set dns.domain_name so apply creates the zone, or set dns.zone_id to a zone that already exists.",
         )
     try:
         if zone_id:
@@ -185,16 +198,26 @@ def check_zone(route53, data):
             name_servers = response.get("DelegationSet", {}).get("NameServers", [])
         else:
             zones = route53.list_hosted_zones_by_name(DNSName=domain, MaxItems="1").get("HostedZones", [])
-            match = next((item for item in zones if item["Name"].rstrip(".") == domain.rstrip(".")), None)
+            match = next(
+                (item for item in zones if item.get("Name", "").rstrip(".").lower() == domain),
+                None,
+            )
             if match is None:
-                return fail(
+                return warn(
                     "zone",
-                    f"No Route 53 hosted zone for {domain}. Create the zone, or clear dns.domain_name for a first deploy.",
+                    f"No Route 53 hosted zone for {domain} yet. dns.zone_id is empty, so apply creates the zone. "
+                    "After apply, set the route53_name_servers output at the registrar. OpenTofu cannot change the registrar.",
                 )
             zone = match
             name_servers = route53.get_hosted_zone(Id=zone["Id"]).get("DelegationSet", {}).get("NameServers", [])
     except ClientError as exc:
         code = exc.response["Error"].get("Code", "")
+        if zone_id and code in {"NoSuchHostedZone", "HostedZoneNotFound"}:
+            return fail(
+                "zone",
+                f"Hosted zone {zone_id} does not exist. dns.zone_id tells OpenTofu to reuse a zone, and apply does not create one. "
+                "Use an existing zone id, or clear dns.zone_id and set dns.domain_name so apply creates the zone.",
+            )
         return fail(
             "zone",
             f"Route 53 lookup failed ({code}). Confirm the zone id and that this principal can get hosted zones.",
@@ -220,9 +243,12 @@ def check_ses(ses, sesv2, data):
             "ses.enabled is false. No mail identity is required. "
             "Request SES production access in the console before sending to unverified addresses.",
         )
-    domain = (ses_config.get("domain") or data.get("dns", {}).get("domain_name") or "").strip()
+    domain = (ses_config.get("domain") or (data.get("dns") or {}).get("domain_name") or "").strip().rstrip(".").lower()
     if not domain:
-        return fail("ses", "ses.enabled is true but ses.domain is empty. Set the domain or turn ses.enabled off.")
+        return fail(
+            "ses",
+            "ses.enabled is true but ses.domain is empty. Set ses.domain or dns.domain_name, or turn ses.enabled off.",
+        )
     try:
         attrs = ses.get_identity_verification_attributes(Identities=[domain])
         status = attrs.get("VerificationAttributes", {}).get(domain, {}).get("VerificationStatus", "")
@@ -230,17 +256,20 @@ def check_ses(ses, sesv2, data):
     except ClientError as exc:
         code = exc.response["Error"].get("Code", "")
         return fail("ses", f"SES lookup for {domain} failed ({code}). Check ses:GetIdentityVerificationAttributes in this region.")
+    notes = []
     if status != "Success":
-        return fail(
-            "ses",
-            f"SES identity {domain} is {status or 'not started'}. Publish the verification records, wait until it is Success, and re-run preflight.",
+        state = "not created yet" if not status else f"not verified ({status})"
+        notes.append(
+            f"SES identity {domain} is {state}. Apply creates the identity and the verification records. "
+            "Mail waits until verification is Success."
         )
     if not account.get("ProductionAccessEnabled"):
-        return fail(
-            "ses",
-            f"SES identity {domain} is verified, and the account is still in the sandbox. "
-            "Request production access in the SES console for this region. Until it is approved, mail only reaches verified addresses.",
+        notes.append(
+            "The account is still in the SES sandbox. Request production access in the SES console for this region. "
+            "Until it is approved, mail only reaches verified addresses. A first apply can proceed."
         )
+    if notes:
+        return warn("ses", " ".join(notes))
     return ok("ses", f"{domain} is verified and production access is enabled")
 
 
@@ -276,8 +305,12 @@ def run_preflight(data, *, env, run, aws, in_actions=False):
 def format_report(checks):
     lines = [f"{item['status']:4}  {item['name']:16}  {item['message']}" for item in checks]
     failed = [item for item in checks if item["status"] == "fail"]
+    warnings = [item for item in checks if item["status"] == "warn"]
     if failed:
         lines.append(f"{len(failed)} check(s) failed.")
+    elif warnings:
+        noun = "warning" if len(warnings) == 1 else "warnings"
+        lines.append(f"preflight passed with {len(warnings)} {noun}.")
     else:
         lines.append("preflight passed.")
     return "\n".join(lines) + "\n"

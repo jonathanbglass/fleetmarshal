@@ -7,7 +7,8 @@ from botocore.exceptions import ClientError
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from installer.preflight import Completed, run_preflight  # noqa: E402
+from installer.cognito_srp import AwsSrp, format_timestamp  # noqa: E402
+from installer.preflight import Completed, format_report, run_preflight  # noqa: E402
 from installer.smoke import command as smoke_command  # noqa: E402
 from installer.smoke import run_smoke  # noqa: E402
 
@@ -31,7 +32,7 @@ def _tools():
 
 
 class FakeAws:
-    def __init__(self, *, bucket_region="us-east-1", ses_status="Success", production=False, zone=True):
+    def __init__(self, *, bucket_region="us-east-1", ses_status="Success", production=False, zone=True, ses_error=""):
         self.sts = self
         self.s3 = self
         self.ssm = self
@@ -42,6 +43,7 @@ class FakeAws:
         self.ses_status = ses_status
         self.production = production
         self.zone = zone
+        self.ses_error = ses_error
 
     def get_caller_identity(self):
         return {"Account": "123456789012", "Arn": "arn:aws:iam::123456789012:role/admin"}
@@ -63,7 +65,17 @@ class FakeAws:
             "DelegationSet": {"NameServers": ["ns-1.example.net", "ns-2.example.net"]},
         }
 
+    def list_hosted_zones_by_name(self, DNSName, MaxItems="1"):
+        if not self.zone:
+            return {"HostedZones": []}
+        name = DNSName if str(DNSName).endswith(".") else f"{DNSName}."
+        return {"HostedZones": [{"Name": name, "Id": "/hostedzone/Z0000000000000000000A"}]}
+
     def get_identity_verification_attributes(self, Identities):
+        if self.ses_error:
+            raise ClientError({"Error": {"Code": self.ses_error, "Message": "no"}}, "GetIdentityVerificationAttributes")
+        if not self.ses_status:
+            return {"VerificationAttributes": {}}
         return {"VerificationAttributes": {Identities[0]: {"VerificationStatus": self.ses_status}}}
 
     def get_account(self):
@@ -130,7 +142,7 @@ def test_preflight_missing_bucket_points_at_bootstrap():
     assert "bootstrap.sh" in bucket["message"]
 
 
-def test_preflight_ses_sandbox_says_to_request_production_access():
+def test_preflight_ses_sandbox_warns_so_the_first_apply_can_proceed():
     checks = run_preflight(
         _config(ses={"enabled": True, "domain": "app.example.com"}),
         env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
@@ -138,9 +150,63 @@ def test_preflight_ses_sandbox_says_to_request_production_access():
         aws=FakeAws(ses_status="Success", production=False),
     )
     ses = _by_name(checks)["ses"]
-    assert ses["status"] == "fail"
+    assert ses["status"] == "warn"
     assert "production access" in ses["message"]
     assert "sandbox" in ses["message"]
+    assert all(item["status"] != "fail" for item in checks)
+    assert "preflight passed with 1 warning." in format_report(checks)
+
+
+def test_preflight_ses_missing_identity_warns_because_apply_creates_it():
+    checks = run_preflight(
+        _config(ses={"enabled": True, "domain": "app.example.com"}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(ses_status=None, production=True),
+    )
+    ses = _by_name(checks)["ses"]
+    assert ses["status"] == "warn"
+    assert "not created yet" in ses["message"]
+    assert "app.example.com" in ses["message"]
+    assert all(item["status"] != "fail" for item in checks)
+
+
+def test_preflight_ses_warns_for_a_missing_identity_and_the_sandbox():
+    checks = run_preflight(
+        _config(ses={"enabled": True, "domain": "app.example.com"}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(ses_status="", production=False),
+    )
+    ses = _by_name(checks)["ses"]
+    assert ses["status"] == "warn"
+    assert "not created yet" in ses["message"]
+    assert "sandbox" in ses["message"]
+    assert all(item["status"] != "fail" for item in checks)
+
+
+def test_preflight_ses_without_a_domain_fails():
+    checks = run_preflight(
+        _config(ses={"enabled": True, "domain": ""}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(),
+    )
+    ses = _by_name(checks)["ses"]
+    assert ses["status"] == "fail"
+    assert "ses.domain" in ses["message"]
+
+
+def test_preflight_ses_access_denied_still_fails():
+    checks = run_preflight(
+        _config(ses={"enabled": True, "domain": "app.example.com"}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(ses_error="AccessDenied"),
+    )
+    ses = _by_name(checks)["ses"]
+    assert ses["status"] == "fail"
+    assert "AccessDenied" in ses["message"]
 
 
 def test_preflight_wrong_tofu_version_names_the_pin():
@@ -159,6 +225,67 @@ def test_preflight_wrong_tofu_version_names_the_pin():
     assert tofu["status"] == "fail"
     assert "1.13.11" in tofu["message"]
     assert "1.6.0" in tofu["message"]
+
+
+def test_preflight_missing_zone_warns_when_apply_creates_it():
+    checks = run_preflight(
+        _config(dns={"domain_name": "app.example.com", "zone_id": ""}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(zone=False),
+    )
+    zone = _by_name(checks)["zone"]
+    assert zone["status"] == "warn"
+    assert "app.example.com" in zone["message"]
+    assert "apply creates the zone" in zone["message"]
+    assert all(item["status"] != "fail" for item in checks)
+
+
+def test_preflight_missing_zone_id_fails():
+    checks = run_preflight(
+        _config(dns={"zone_id": "Z0000000000000000000A", "domain_name": "app.example.com"}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(zone=False),
+    )
+    zone = _by_name(checks)["zone"]
+    assert zone["status"] == "fail"
+    assert "Z0000000000000000000A" in zone["message"]
+    assert "does not exist" in zone["message"]
+
+
+def test_preflight_hostname_without_a_zone_source_fails():
+    checks = run_preflight(
+        _config(dns={"api_hostname": "api.example.com"}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(),
+    )
+    zone = _by_name(checks)["zone"]
+    assert zone["status"] == "fail"
+    assert "dns.domain_name" in zone["message"]
+
+
+def test_preflight_existing_domain_zone_lists_name_servers():
+    checks = run_preflight(
+        _config(dns={"domain_name": "app.example.com"}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(zone=True),
+    )
+    zone = _by_name(checks)["zone"]
+    assert zone["status"] == "ok"
+    assert "ns-1.example.net" in zone["message"]
+
+
+def test_preflight_verified_ses_with_production_access_is_ok():
+    checks = run_preflight(
+        _config(ses={"enabled": True, "domain": "app.example.com"}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(ses_status="Success", production=True),
+    )
+    assert _by_name(checks)["ses"]["status"] == "ok"
 
 
 def test_preflight_zone_lists_name_servers():
@@ -209,6 +336,7 @@ def test_smoke_covers_site_api_auth_and_scan():
         "username": "smoke@example.com",
         "password": "secret-value",
         "client_id": "client",
+        "user_pool_id": "us-east-1_Example",
         "connection_id": "conn-1",
     })
     named = _by_name(checks)
@@ -237,12 +365,41 @@ def test_smoke_missing_connection_says_how_to_set_it():
             "username": "smoke@example.com",
             "password": "secret-value",
             "client_id": "client",
+            "user_pool_id": "us-east-1_Example",
             "connection_id": "",
         },
     )
     scan = _by_name(checks)["scan"]
     assert scan["status"] == "fail"
     assert "SMOKE_CONNECTION_ID" in scan["message"]
+
+
+def test_smoke_missing_pool_id_asks_for_srp_settings():
+    def get(url, headers=None):
+        if "resolve-idp" in url:
+            return 200, '{"ssoEnabled": false}'
+        return 200, "<html>FleetMarshal</html>"
+
+    checks = run_smoke(
+        get,
+        lambda *args, **kwargs: (202, "{}"),
+        FakeCognito(),
+        {
+            "app_url": "https://app.example.com",
+            "api_url": "https://api.example.com/prod",
+            "username": "smoke@example.com",
+            "password": "secret-value",
+            "client_id": "client",
+            "user_pool_id": "",
+            "connection_id": "conn-1",
+        },
+    )
+    auth = _by_name(checks)["auth"]
+    assert auth["status"] == "fail"
+    assert "SMOKE_USER_POOL_ID" in auth["message"]
+    assert "USER_SRP_AUTH" in auth["message"]
+    assert "USER_PASSWORD_AUTH" not in auth["message"]
+    assert "secret-value" not in auth["message"]
 
 
 def test_smoke_allow_skip_when_the_url_is_unset(capsys, monkeypatch):
@@ -259,3 +416,81 @@ def test_workflows_run_preflight_and_keep_smoke_optional():
     assert "python3 -m installer smoke" in frontend
     assert "vars.SMOKE_APP_URL" in frontend
     assert "secrets.SMOKE_PASSWORD" in frontend
+    smoke_job = frontend.split("\n  smoke:", 1)[1]
+    assert "workflow_dispatch" in smoke_job
+    assert "SMOKE_USER_POOL_ID" in smoke_job
+    assert "USER_PASSWORD_AUTH" not in frontend
+    assert (
+        "(github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.SMOKE_APP_URL != ''"
+        in smoke_job
+    )
+
+
+def test_srp_rejects_a_pool_id_without_the_region_prefix():
+    from installer.cognito_srp import SrpAuthError
+
+    try:
+        AwsSrp("smoke@example.com", "secret-value", "not-a-pool", "client", None)
+    except SrpAuthError as exc:
+        assert exc.response["Error"]["Code"] == "InvalidUserPoolId"
+    else:
+        raise AssertionError("expected SrpAuthError")
+
+
+def test_smoke_signs_in_with_srp_and_does_not_send_the_password():
+    import base64
+    import datetime
+
+    seen = []
+    # Built here so the fixture is the words "secret-block", not a random-looking literal.
+    secret_block = base64.b64encode(b"secret-block").decode("ascii")
+
+    class FakeIdp:
+        def initiate_auth(self, **kwargs):
+            seen.append(kwargs)
+            return {
+                "ChallengeName": "PASSWORD_VERIFIER",
+                "ChallengeParameters": {
+                    "USER_ID_FOR_SRP": "user-1",
+                    "USERNAME": "user-1",
+                    "SALT": "a1b2c3d4e5f60718",
+                    "SRP_B": "c3" * 64,
+                    "SECRET_BLOCK": secret_block,
+                },
+            }
+
+        def respond_to_auth_challenge(self, **kwargs):
+            seen.append(kwargs)
+            return {"AuthenticationResult": {"IdToken": "token-srp"}}
+
+    moment = datetime.datetime(2026, 12, 16, 3, 26, 0)
+    token = AwsSrp(
+        "smoke@example.com",
+        "secret-value",
+        "us-east-1_Example",
+        "client",
+        FakeIdp(),
+        small_a=123456789,
+        now=moment,
+    ).authenticate()
+    assert token == "token-srp"
+    started = seen[0]
+    assert started["AuthFlow"] == "USER_SRP_AUTH"
+    assert "PASSWORD" not in started["AuthParameters"]
+    assert started["AuthParameters"]["USERNAME"] == "smoke@example.com"
+    assert "secret-value" not in str(started)
+    claim = seen[1]["ChallengeResponses"]
+    assert seen[1]["ChallengeName"] == "PASSWORD_VERIFIER"
+    assert claim["TIMESTAMP"] == format_timestamp(moment)
+    assert claim["USERNAME"] == "user-1"
+    assert claim["PASSWORD_CLAIM_SECRET_BLOCK"] == secret_block
+    assert "secret-value" not in str(claim)
+    # HMAC bytes for small_a=123456789, salt a1b2c3d4e5f60718, SRP_B c3*64,
+    # secret block "secret-block", pool us-east-1_Example, user-1, timestamp above.
+    # Matches an independent BigInt implementation of the same SRP steps.
+    assert list(base64.b64decode(claim["PASSWORD_CLAIM_SIGNATURE"])) == [
+        181, 127, 79, 207, 209, 140, 114, 237, 76, 200, 243, 135,
+        61, 16, 165, 13, 74, 158, 26, 50, 173, 168, 168, 71,
+        240, 14, 74, 127, 45, 135, 101, 195,
+    ]
+    assert started["AuthParameters"]["SRP_A"].startswith("4f03")
