@@ -154,6 +154,17 @@ To allow FleetMarshal to scan all accounts in your AWS Organization, you must de
 6.  **Regions**: Select `us-east-1` (IAM roles are global, but StackSets requires a region).
 7.  **Submit**. AWS will now deploy this role to every existing and future account in your organization.
 
+### Custom domain, email, and WAF
+
+OpenTofu can create the public zone, the us-east-1 certificate, the SES domain, and the web ACLs. The variables and the GitHub Actions names are in [infra/README.md](infra/README.md). Leave them unset to keep the default CloudFront hostname, the execute-api URL, and no web ACL.
+
+Two steps stay outside OpenTofu:
+
+1. If `domain_name` creates the zone, set the registrar's name servers to the `route53_name_servers` output. An existing `route53_zone_id` is already delegated.
+2. Request SES production access in the SES console for the deploy region. OpenTofu cannot submit that request. Until it is approved, SES delivers only to verified identities.
+
+`enable_ses_domain` publishes the domain identity. Cognito's sender ARN is that domain (`identity/example.com`) when `ses_from_email` is an address at the domain. The functions send with `sender_email` as the From address, which the domain identity covers.
+
 ### Frontend
 The contents of the `dist` folder can be deployed to an S3 bucket configured for static website hosting, potentially served via CloudFront for HTTPS.
 

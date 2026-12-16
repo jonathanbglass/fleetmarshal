@@ -92,4 +92,84 @@ locals {
     remediateWorker = "remediateWorker Lambda errors (remediation jobs)"
     billingWebhook  = "billingWebhook Lambda errors (Stripe lifecycle)"
   }
+
+  # DNS names are lowercased and have no trailing dot. Route 53 and ACM both
+  # treat them that way. An empty string means "not configured".
+  zone_domain_name     = lower(trimsuffix(var.domain_name, "."))
+  frontend_dns_name    = lower(trimsuffix(var.frontend_hostname, "."))
+  api_dns_name         = lower(trimsuffix(var.api_hostname, "."))
+  frontend_alias_names = [for name in var.frontend_aliases : lower(trimsuffix(name, "."))]
+
+  # route53_zone_id selects an existing zone. domain_name creates one. The
+  # data source is read only when an existing zone id is set.
+  dns_zone_name = var.route53_zone_id != "" ? lower(trimsuffix(data.aws_route53_zone.existing[0].name, ".")) : local.zone_domain_name
+  manage_zone   = local.zone_domain_name != "" && var.route53_zone_id == ""
+  dns_zone_id = var.route53_zone_id != "" ? var.route53_zone_id : (
+    local.manage_zone ? aws_route53_zone.this[0].zone_id : ""
+  )
+
+  ses_domain = lower(trimsuffix(var.ses_domain != "" ? var.ses_domain : local.dns_zone_name, "."))
+  ses_mail_from_domain = lower(trimsuffix(
+    var.ses_mail_from_domain != "" ? var.ses_mail_from_domain : "mail.${local.ses_domain}",
+    ".",
+  ))
+
+  # One us-east-1 certificate covers the SPA alias and, when set, the edge
+  # API hostname. The API is edge-optimized, so that hostname does not need
+  # a certificate in aws_region.
+  issue_edge_cert   = local.frontend_dns_name != "" || local.api_dns_name != ""
+  edge_cert_primary = local.frontend_dns_name != "" ? local.frontend_dns_name : local.api_dns_name
+  edge_cert_domains = distinct(compact(concat(
+    [local.frontend_dns_name],
+    [local.api_dns_name],
+    local.frontend_dns_name != "" ? local.frontend_alias_names : [],
+  )))
+  edge_cert_sans = [for name in local.edge_cert_domains : name if name != local.edge_cert_primary]
+
+  cloudfront_aliases = distinct(compact(concat(
+    local.frontend_alias_names,
+    local.frontend_dns_name == "" ? [] : [local.frontend_dns_name],
+  )))
+  cloudfront_certificate_arn = (
+    local.frontend_dns_name != "" ? aws_acm_certificate_validation.edge[0].certificate_arn : var.frontend_acm_certificate_arn
+  )
+
+  csp_connect_extra = trimspace(join(" ", compact([
+    var.csp_extra_connect_src,
+    local.api_dns_name == "" ? "" : "https://${local.api_dns_name}",
+  ])))
+
+  zone_record_names = compact(concat(
+    local.edge_cert_domains,
+    var.enable_ses_domain ? [local.ses_domain] : [],
+    var.enable_ses_domain && var.enable_ses_mail_from ? [local.ses_mail_from_domain] : [],
+  ))
+  names_fit_zone = alltrue([
+    for name in local.zone_record_names :
+    local.dns_zone_name != "" && (name == local.dns_zone_name || endswith(name, ".${local.dns_zone_name}"))
+  ])
+  zone_name_matches = (
+    local.zone_domain_name == "" || var.route53_zone_id == "" || local.zone_domain_name == local.dns_zone_name
+  )
+
+  ses_from_domain = (
+    length(split("@", lower(var.ses_from_email))) > 1
+    ? element(split("@", lower(var.ses_from_email)), length(split("@", lower(var.ses_from_email))) - 1)
+    : ""
+  )
+  sender_domain = (
+    length(split("@", lower(var.sender_email))) > 1
+    ? element(split("@", lower(var.sender_email)), length(split("@", lower(var.sender_email))) - 1)
+    : ""
+  )
+  ses_from_ok = (
+    var.ses_from_email == "" || !var.enable_ses_domain || (
+      local.ses_from_domain == local.ses_domain || endswith(local.ses_from_domain, ".${local.ses_domain}")
+    )
+  )
+  sender_ok = (
+    var.sender_email == "" || !var.enable_ses_domain || (
+      local.sender_domain == local.ses_domain || endswith(local.sender_domain, ".${local.ses_domain}")
+    )
+  )
 }

@@ -211,13 +211,13 @@ variable "frontend_bucket_name" {
 variable "frontend_aliases" {
   type        = list(string)
   default     = []
-  description = "CloudFront alternate domain names. Requires frontend_acm_certificate_arn."
+  description = "Extra CloudFront alternate domain names. With frontend_hostname, the issued us-east-1 certificate covers these names. Without it, set frontend_acm_certificate_arn."
 }
 
 variable "frontend_acm_certificate_arn" {
   type        = string
   default     = ""
-  description = "ACM certificate ARN in us-east-1 when frontend_aliases is set."
+  description = "ACM certificate ARN in us-east-1 for frontend_aliases when this stack is not issuing the certificate. Leave empty when frontend_hostname is set."
 }
 
 variable "csp_extra_connect_src" {
@@ -230,4 +230,75 @@ variable "deletion_protection" {
   type        = bool
   default     = false
   description = "Protect DynamoDB tables and the Cognito user pool from deletion."
+}
+
+variable "domain_name" {
+  type        = string
+  default     = ""
+  description = "Public DNS name for a hosted zone this stack creates, such as example.com or app.example.com. Leave empty when route53_zone_id is set, or when DNS stays outside this stack."
+}
+
+variable "route53_zone_id" {
+  type        = string
+  default     = ""
+  description = "Existing public hosted zone ID. When set, records are created in that zone and domain_name does not create one. Empty with domain_name creates a zone."
+}
+
+variable "frontend_hostname" {
+  type        = string
+  default     = ""
+  description = "SPA hostname, such as app.example.com. When set, OpenTofu issues a us-east-1 certificate, adds the CloudFront alias, and creates Route 53 alias records. Requires domain_name or route53_zone_id."
+}
+
+variable "api_hostname" {
+  type        = string
+  default     = ""
+  description = "API hostname, such as api.example.com. When set, the existing edge API gets that custom domain and a Route 53 alias. The certificate is the us-east-1 certificate. Empty keeps the execute-api URL."
+}
+
+variable "enable_ses_domain" {
+  type        = bool
+  default     = false
+  description = "Verify an SES domain identity and publish DKIM, verification, and MAIL FROM records. Off leaves any identity you already verified untouched."
+}
+
+variable "ses_domain" {
+  type        = string
+  default     = ""
+  description = "Domain to verify in SES, such as example.com. Empty uses the hosted zone name. Requires domain_name or route53_zone_id."
+}
+
+variable "enable_ses_mail_from" {
+  type        = bool
+  default     = true
+  description = "When enable_ses_domain is true, publish a MAIL FROM domain plus its MX and SPF records. SES uses its own MAIL FROM until the MX record answers."
+}
+
+variable "ses_mail_from_domain" {
+  type        = string
+  default     = ""
+  description = "MAIL FROM hostname, such as mail.example.com. Empty uses mail.<ses_domain>."
+}
+
+variable "ses_wait_for_verification" {
+  type        = bool
+  default     = false
+  description = "Wait during apply until SES reports the domain as verified. Turn on only when the zone is already delegated. A new zone needs registrar name servers first, so leave this false and apply again after verification."
+}
+
+variable "enable_waf" {
+  type        = bool
+  default     = false
+  description = "Attach a CLOUDFRONT web ACL to the SPA distribution and a REGIONAL web ACL to the API stage. Both include the AWS common rule set and a rate-based rule. Off leaves the distribution and the stage without a web ACL."
+}
+
+variable "waf_rate_limit" {
+  type        = number
+  default     = 2000
+  description = "Rate-based rule limit: requests from one IP in a five-minute window. Applies to the CloudFront web ACL and the API web ACL when enable_waf is true."
+
+  validation {
+    condition     = var.waf_rate_limit >= 100
+    error_message = "waf_rate_limit must be at least 100 requests per five-minute window."
+  }
 }

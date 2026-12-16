@@ -7,7 +7,8 @@ from decimal import Decimal
 from common.audit import log_action
 
 dynamodb = boto3.resource('dynamodb')
-ses = boto3.client('ses', region_name='us-east-1')
+# The function region. The SES domain identity is created in aws_region.
+ses = boto3.client('ses')
 
 invitations_table = dynamodb.Table(os.environ.get('INVITATIONS_TABLE', 'fleetmarshal-invitations-dev'))
 users_table = dynamodb.Table(os.environ.get('USERS_TABLE', 'fleetmarshal-users-dev'))

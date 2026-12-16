@@ -51,6 +51,17 @@ jobs:
       COGNITO_LOGOUT_URLS: ${{ vars.COGNITO_LOGOUT_URLS }}
       FRONTEND_ALIASES: ${{ vars.FRONTEND_ALIASES }}
       EXTRA_LAMBDA_INVOKE_ARNS: ${{ vars.EXTRA_LAMBDA_INVOKE_ARNS }}
+      DOMAIN_NAME: ${{ vars.DOMAIN_NAME }}
+      ROUTE53_ZONE_ID: ${{ vars.ROUTE53_ZONE_ID }}
+      FRONTEND_HOSTNAME: ${{ vars.FRONTEND_HOSTNAME }}
+      API_HOSTNAME: ${{ vars.API_HOSTNAME }}
+      SES_DOMAIN: ${{ vars.SES_DOMAIN }}
+      SES_MAIL_FROM_DOMAIN: ${{ vars.SES_MAIL_FROM_DOMAIN }}
+      ENABLE_SES_DOMAIN: ${{ vars.ENABLE_SES_DOMAIN }}
+      ENABLE_SES_MAIL_FROM: ${{ vars.ENABLE_SES_MAIL_FROM }}
+      SES_WAIT_FOR_VERIFICATION: ${{ vars.SES_WAIT_FOR_VERIFICATION }}
+      ENABLE_WAF: ${{ vars.ENABLE_WAF }}
+      WAF_RATE_LIMIT: ${{ vars.WAF_RATE_LIMIT }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

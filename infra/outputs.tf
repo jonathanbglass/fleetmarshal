@@ -14,8 +14,12 @@ output "cognito_domain" {
 }
 
 output "service_endpoint" {
-  description = "API Gateway base URL (VITE_API_URL)."
-  value       = "https://${aws_api_gateway_rest_api.api.id}.execute-api.${var.aws_region}.amazonaws.com/${aws_api_gateway_stage.this.stage_name}"
+  description = "API base URL (VITE_API_URL). api_hostname serves the stage at the root of that name. Otherwise this is the execute-api stage URL."
+  value = (
+    local.api_dns_name == ""
+    ? "https://${aws_api_gateway_rest_api.api.id}.execute-api.${var.aws_region}.amazonaws.com/${aws_api_gateway_stage.this.stage_name}"
+    : "https://${aws_api_gateway_base_path_mapping.api[0].domain_name}"
+  )
 }
 
 output "frontend_bucket_name" {
@@ -36,4 +40,34 @@ output "cloudfront_domain_name" {
 output "lambda_role_name" {
   description = "Shared Lambda execution role name."
   value       = aws_iam_role.lambda.name
+}
+
+output "frontend_url" {
+  description = "Public SPA URL when frontend_hostname is set."
+  value       = local.frontend_dns_name == "" ? "" : "https://${local.frontend_dns_name}"
+}
+
+output "route53_zone_id" {
+  description = "Hosted zone for alias, certificate, and SES records. Empty when DNS is left outside this stack."
+  value       = local.dns_zone_id
+}
+
+output "route53_name_servers" {
+  description = "Name servers to set at the registrar when this stack creates the hosted zone. Empty when route53_zone_id is set or DNS is off."
+  value       = local.manage_zone ? aws_route53_zone.this[0].name_servers : []
+}
+
+output "ses_domain_identity_arn" {
+  description = "SES domain identity ARN. Cognito source_arn uses this when enable_ses_domain is true and ses_from_email is set. Empty when the domain is not managed here."
+  value       = var.enable_ses_domain ? aws_ses_domain_identity.this[0].arn : ""
+}
+
+output "cloudfront_web_acl_arn" {
+  description = "CLOUDFRONT web ACL on the SPA distribution. Empty when enable_waf is false."
+  value       = var.enable_waf ? aws_wafv2_web_acl.cloudfront[0].arn : ""
+}
+
+output "api_web_acl_arn" {
+  description = "REGIONAL web ACL on the API stage. Empty when enable_waf is false."
+  value       = var.enable_waf ? aws_wafv2_web_acl.api[0].arn : ""
 }

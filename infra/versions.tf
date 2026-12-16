@@ -29,3 +29,18 @@ provider "aws" {
     }
   }
 }
+
+# CloudFront, and the edge API custom domain, require the certificate and the
+# CLOUDFRONT-scope web ACL to live in us-east-1 even when aws_region is elsewhere.
+provider "aws" {
+  alias  = "use1"
+  region = "us-east-1"
+
+  default_tags {
+    tags = {
+      Project   = var.service
+      Stage     = var.stage
+      ManagedBy = "opentofu"
+    }
+  }
+}

@@ -62,7 +62,7 @@ resource "aws_cloudfront_function" "headers" {
   code = templatefile("${path.module}/cloudfront/security-headers.js.tftpl", {
     api_origin        = "https://${aws_api_gateway_rest_api.api.id}.execute-api.${var.aws_region}.amazonaws.com"
     cognito_idp       = "https://cognito-idp.${var.aws_region}.amazonaws.com"
-    extra_connect_src = var.csp_extra_connect_src
+    extra_connect_src = local.csp_connect_extra
   })
 }
 
@@ -71,7 +71,8 @@ resource "aws_cloudfront_distribution" "frontend" {
   comment             = "${var.service} ${var.stage}"
   default_root_object = "index.html"
   price_class         = "PriceClass_100"
-  aliases             = var.frontend_aliases
+  aliases             = local.cloudfront_aliases
+  web_acl_id          = var.enable_waf ? aws_wafv2_web_acl.cloudfront[0].arn : null
   http_version        = "http2and3"
   is_ipv6_enabled     = true
 
@@ -107,10 +108,10 @@ resource "aws_cloudfront_distribution" "frontend" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = length(var.frontend_aliases) == 0
-    acm_certificate_arn            = length(var.frontend_aliases) == 0 ? null : var.frontend_acm_certificate_arn
-    ssl_support_method             = length(var.frontend_aliases) == 0 ? null : "sni-only"
-    minimum_protocol_version       = length(var.frontend_aliases) == 0 ? "TLSv1" : "TLSv1.2_2021"
+    cloudfront_default_certificate = length(local.cloudfront_aliases) == 0
+    acm_certificate_arn            = length(local.cloudfront_aliases) == 0 ? null : local.cloudfront_certificate_arn
+    ssl_support_method             = length(local.cloudfront_aliases) == 0 ? null : "sni-only"
+    minimum_protocol_version       = length(local.cloudfront_aliases) == 0 ? "TLSv1" : "TLSv1.2_2021"
   }
 
   custom_error_response {
@@ -127,8 +128,32 @@ resource "aws_cloudfront_distribution" "frontend" {
 
   lifecycle {
     precondition {
-      condition     = length(var.frontend_aliases) == 0 || var.frontend_acm_certificate_arn != ""
-      error_message = "frontend_acm_certificate_arn is required when frontend_aliases is set."
+      condition     = length(local.cloudfront_aliases) == 0 || local.frontend_dns_name != "" || var.frontend_acm_certificate_arn != ""
+      error_message = "Set frontend_hostname so this stack can issue a us-east-1 certificate, or set frontend_acm_certificate_arn, when the distribution has aliases."
+    }
+    precondition {
+      condition     = local.frontend_dns_name == "" || var.frontend_acm_certificate_arn == ""
+      error_message = "Leave frontend_acm_certificate_arn empty when frontend_hostname is set. This stack issues that certificate."
+    }
+    precondition {
+      condition     = local.frontend_dns_name == "" || local.api_dns_name == "" || local.frontend_dns_name != local.api_dns_name
+      error_message = "frontend_hostname and api_hostname must be different DNS names."
+    }
+    precondition {
+      condition     = local.names_fit_zone
+      error_message = "frontend_hostname, api_hostname, frontend_aliases, ses_domain, and the MAIL FROM domain must be the hosted zone name or a name under it. Set domain_name or route53_zone_id."
+    }
+    precondition {
+      condition     = local.zone_name_matches
+      error_message = "domain_name does not match the hosted zone in route53_zone_id. Set one of them, or set domain_name to that zone's apex."
+    }
+    precondition {
+      condition     = local.ses_from_ok
+      error_message = "ses_from_email must be an address at ses_domain (or a subdomain of it) when enable_ses_domain is true. Cognito source_arn is the domain identity."
+    }
+    precondition {
+      condition     = local.sender_ok
+      error_message = "sender_email must be an address at ses_domain (or a subdomain of it) when enable_ses_domain is true. The functions send from that address."
     }
   }
 }

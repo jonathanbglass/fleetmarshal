@@ -674,6 +674,8 @@
                   "Resource": [
                     "arn:aws:apigateway:*::/restapis",
                     "arn:aws:apigateway:*::/restapis/*",
+                    "arn:aws:apigateway:*::/domainnames",
+                    "arn:aws:apigateway:*::/domainnames/*",
                     "arn:aws:apigateway:*::/tags/*"
                   ]
                 },
@@ -845,6 +847,104 @@
                       "kms:ViaService": "ssm.*.amazonaws.com"
                     }
                   }
+                },
+                {
+                  "Sid": "CognitoEmailRole",
+                  "Effect": "Allow",
+                  "Action": "iam:CreateServiceLinkedRole",
+                  "Resource": "arn:aws:iam::*:role/aws-service-role/email.cognito-idp.amazonaws.com/AWSServiceRoleForAmazonCognitoIdpEmailService",
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:AWSServiceName": "email.cognito-idp.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Sid": "Route53ListAndCreate",
+                  "Effect": "Allow",
+                  "Action": [
+                    "route53:CreateHostedZone",
+                    "route53:ListHostedZones",
+                    "route53:ListHostedZonesByName",
+                    "route53:GetChange"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "Route53Zone",
+                  "Effect": "Allow",
+                  "Action": [
+                    "route53:GetHostedZone",
+                    "route53:DeleteHostedZone",
+                    "route53:ChangeResourceRecordSets",
+                    "route53:ListResourceRecordSets",
+                    "route53:ListTagsForResource",
+                    "route53:ChangeTagsForResource"
+                  ],
+                  "Resource": "arn:aws:route53:::hostedzone/*"
+                },
+                {
+                  "Sid": "RequestCertificate",
+                  "Effect": "Allow",
+                  "Action": "acm:RequestCertificate",
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "ManageCertificates",
+                  "Effect": "Allow",
+                  "Action": [
+                    "acm:DescribeCertificate",
+                    "acm:DeleteCertificate",
+                    "acm:GetCertificate",
+                    "acm:ListTagsForCertificate",
+                    "acm:AddTagsToCertificate",
+                    "acm:RemoveTagsFromCertificate"
+                  ],
+                  "Resource": "arn:aws:acm:*:*:certificate/*"
+                },
+                {
+                  "Sid": "SesDomainIdentity",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ses:VerifyDomainIdentity",
+                    "ses:VerifyDomainDkim",
+                    "ses:GetIdentityVerificationAttributes",
+                    "ses:GetIdentityDkimAttributes",
+                    "ses:DeleteIdentity",
+                    "ses:SetIdentityMailFromDomain",
+                    "ses:GetIdentityMailFromDomainAttributes"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "WafWebAcl",
+                  "Effect": "Allow",
+                  "Action": [
+                    "wafv2:CreateWebACL",
+                    "wafv2:DeleteWebACL",
+                    "wafv2:GetWebACL",
+                    "wafv2:UpdateWebACL",
+                    "wafv2:ListTagsForResource",
+                    "wafv2:TagResource",
+                    "wafv2:UntagResource"
+                  ],
+                  "Resource": [
+                    "arn:aws:wafv2:*:*:global/webacl/fleetmarshal-*/*",
+                    "arn:aws:wafv2:*:*:regional/webacl/fleetmarshal-*/*"
+                  ]
+                },
+                {
+                  "Sid": "WafAssociateApi",
+                  "Effect": "Allow",
+                  "Action": [
+                    "wafv2:AssociateWebACL",
+                    "wafv2:DisassociateWebACL",
+                    "wafv2:GetWebACLForResource"
+                  ],
+                  "Resource": [
+                    "arn:aws:wafv2:*:*:regional/webacl/fleetmarshal-*/*",
+                    "arn:aws:apigateway:*::/restapis/*"
+                  ]
                 },
                 {
                   "Sid": "StateKey",
@@ -1014,6 +1114,8 @@
                   "Resource": [
                     "arn:aws:apigateway:*::/restapis",
                     "arn:aws:apigateway:*::/restapis/*",
+                    "arn:aws:apigateway:*::/domainnames",
+                    "arn:aws:apigateway:*::/domainnames/*",
                     "arn:aws:apigateway:*::/tags/*"
                   ]
                 },
@@ -1185,6 +1287,104 @@
                       "kms:ViaService": "ssm.*.amazonaws.com"
                     }
                   }
+                },
+                {
+                  "Sid": "CognitoEmailRole",
+                  "Effect": "Allow",
+                  "Action": "iam:CreateServiceLinkedRole",
+                  "Resource": "arn:aws:iam::*:role/aws-service-role/email.cognito-idp.amazonaws.com/AWSServiceRoleForAmazonCognitoIdpEmailService",
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:AWSServiceName": "email.cognito-idp.amazonaws.com"
+                    }
+                  }
+                },
+                {
+                  "Sid": "Route53ListAndCreate",
+                  "Effect": "Allow",
+                  "Action": [
+                    "route53:CreateHostedZone",
+                    "route53:ListHostedZones",
+                    "route53:ListHostedZonesByName",
+                    "route53:GetChange"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "Route53Zone",
+                  "Effect": "Allow",
+                  "Action": [
+                    "route53:GetHostedZone",
+                    "route53:DeleteHostedZone",
+                    "route53:ChangeResourceRecordSets",
+                    "route53:ListResourceRecordSets",
+                    "route53:ListTagsForResource",
+                    "route53:ChangeTagsForResource"
+                  ],
+                  "Resource": "arn:aws:route53:::hostedzone/*"
+                },
+                {
+                  "Sid": "RequestCertificate",
+                  "Effect": "Allow",
+                  "Action": "acm:RequestCertificate",
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "ManageCertificates",
+                  "Effect": "Allow",
+                  "Action": [
+                    "acm:DescribeCertificate",
+                    "acm:DeleteCertificate",
+                    "acm:GetCertificate",
+                    "acm:ListTagsForCertificate",
+                    "acm:AddTagsToCertificate",
+                    "acm:RemoveTagsFromCertificate"
+                  ],
+                  "Resource": "arn:aws:acm:*:*:certificate/*"
+                },
+                {
+                  "Sid": "SesDomainIdentity",
+                  "Effect": "Allow",
+                  "Action": [
+                    "ses:VerifyDomainIdentity",
+                    "ses:VerifyDomainDkim",
+                    "ses:GetIdentityVerificationAttributes",
+                    "ses:GetIdentityDkimAttributes",
+                    "ses:DeleteIdentity",
+                    "ses:SetIdentityMailFromDomain",
+                    "ses:GetIdentityMailFromDomainAttributes"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Sid": "WafWebAcl",
+                  "Effect": "Allow",
+                  "Action": [
+                    "wafv2:CreateWebACL",
+                    "wafv2:DeleteWebACL",
+                    "wafv2:GetWebACL",
+                    "wafv2:UpdateWebACL",
+                    "wafv2:ListTagsForResource",
+                    "wafv2:TagResource",
+                    "wafv2:UntagResource"
+                  ],
+                  "Resource": [
+                    "arn:aws:wafv2:*:*:global/webacl/fleetmarshal-*/*",
+                    "arn:aws:wafv2:*:*:regional/webacl/fleetmarshal-*/*"
+                  ]
+                },
+                {
+                  "Sid": "WafAssociateApi",
+                  "Effect": "Allow",
+                  "Action": [
+                    "wafv2:AssociateWebACL",
+                    "wafv2:DisassociateWebACL",
+                    "wafv2:GetWebACLForResource"
+                  ],
+                  "Resource": [
+                    "arn:aws:wafv2:*:*:regional/webacl/fleetmarshal-*/*",
+                    "arn:aws:apigateway:*::/restapis/*"
+                  ]
                 },
                 {
                   "Sid": "StateKey",

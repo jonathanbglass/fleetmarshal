@@ -79,7 +79,7 @@ You also need:
 
 - An AWS account for the FleetMarshal platform (the account that runs Lambda).
 - One or more AWS Organizations. The management account of each organization gets `FleetMarshalRole`.
-- A verified SES identity in that region if you send mail. The templates assume `us-east-1`.
+- SES in the deploy region if you send mail. `enable_ses_domain` verifies the domain from OpenTofu. Request production access in the SES console afterward. Until that request is approved, SES delivers only to verified identities.
 - OpenTofu 1.13. There is no Serverless Framework account and no `SERVERLESS_ACCESS_KEY`.
 - Optional: a Stripe account, a Google OAuth client, and a GitHub fine-grained token that can commit to the policies repository.
 
@@ -102,8 +102,8 @@ Set these before you deploy. Placeholders below are not real accounts.
 
 | Variable | Purpose |
 | --- | --- |
-| `SENDER_EMAIL` | From address for SES (`sender_email`). Empty omits the variable. The address must be a verified SES identity when you send mail. |
-| `SES_FROM_EMAIL` | Verified SES identity for Cognito mail (`ses_from_email`). Empty uses Cognito's built-in sender. |
+| `SENDER_EMAIL` | From address for SES (`sender_email`). Empty omits the variable. With `enable_ses_domain`, use an address at that domain. The functions pass it as the SES `Source`. |
+| `SES_FROM_EMAIL` | From address for Cognito (`ses_from_email`). Empty uses Cognito's built-in sender. With `enable_ses_domain`, Cognito's `source_arn` is the domain identity (`identity/example.com`), and this address is the From header. Without that flag, `source_arn` stays `identity/<this address>`. |
 | `APP_URL` | Public site URL used in email links. Default `http://localhost:5173`. |
 | `COGNITO_CALLBACK_URLS` | JSON array of OAuth callbacks. Default is `http://localhost:5173/` only. |
 | `COGNITO_LOGOUT_URLS` | JSON array of OAuth logout URLs. Same default. |
@@ -144,6 +144,17 @@ A new clone has no Actions variables and no secrets. Both deploy workflows then 
 | `TF_STATE_BUCKET` | For any OpenTofu step | S3 bucket from `infra/bootstrap`. When it is unset, the workflows skip the same way. |
 | `TF_STATE_KEY` | No | State object key. Default `fleetmarshal/terraform.tfstate`. |
 | `AWS_REGION` | No | Region for credentials, the backend, and SSM. Default `us-east-1`. |
+| `DOMAIN_NAME` | No | Hosted zone to create, such as `example.com`. Empty skips zone creation. |
+| `ROUTE53_ZONE_ID` | No | Existing public hosted zone. Empty with `DOMAIN_NAME` creates a zone. Both empty leaves DNS outside OpenTofu. |
+| `FRONTEND_HOSTNAME` | No | SPA name, such as `app.example.com`. Issues the us-east-1 certificate and points the name at CloudFront. |
+| `API_HOSTNAME` | No | API name, such as `api.example.com`. Edge custom domain on the existing API. Empty keeps the execute-api URL. |
+| `ENABLE_SES_DOMAIN` | No | `true` verifies an SES domain and writes the DNS records. Default `false`. |
+| `SES_DOMAIN` | No | Domain identity, such as `example.com`. Empty uses the hosted zone name. |
+| `ENABLE_SES_MAIL_FROM` | No | `false` skips the MAIL FROM records. Default is on when the domain is enabled. |
+| `SES_MAIL_FROM_DOMAIN` | No | MAIL FROM hostname. Empty uses `mail.<ses domain>`. |
+| `SES_WAIT_FOR_VERIFICATION` | No | `true` makes apply wait until SES verifies the domain. Use only when the zone is already delegated. |
+| `ENABLE_WAF` | No | `true` attaches the CloudFront web ACL and the regional API web ACL. Default `false`. |
+| `WAF_RATE_LIMIT` | No | Requests from one IP in five minutes. Default `2000`. |
 
 Delete `SERVERLESS_ACCESS_KEY` if it is still a repository secret. OpenTofu does not read it.
 
@@ -209,7 +220,9 @@ The example covers what `infra/` and the two workflows do:
 - `kms:Decrypt` only when called via `ssm.*.amazonaws.com`, for SecureString parameters.
 - CloudFront distribution and origin access control changes, plus `cloudfront:CreateInvalidation`. Distribution APIs that do not accept a distribution ARN are on `*`. Functions named `fleetmarshal-*` are scoped.
 
-OpenTofu does not create an SES email identity or an SNS topic. The example therefore omits `ses:TagResource` and `sns:*`. When `ses_from_email` is set, Cognito mail uses that existing verified identity. `infrastructure/gh-actions-fleetmarshal-sns-policy.json` is the policy to add if you later attach an alarm topic. Log retention and the three alarms are already in the OpenTofu policy.
+The example allows the Route 53 zone and records, ACM certificates (request on `*`, manage on `certificate/*`), the SES domain identity calls (`VerifyDomainIdentity`, DKIM, and MAIL FROM; those APIs are on `*`), WAFv2 web ACLs named `fleetmarshal-*`, and `iam:CreateServiceLinkedRole` for `email.cognito-idp.amazonaws.com` so Cognito can send through SES. It does not create an SNS topic, and it omits `ses:TagResource` because the domain identity resources are not tagged. `infrastructure/gh-actions-fleetmarshal-sns-policy.json` is the policy to add if you later attach an alarm topic. Log retention and the three alarms are already in the OpenTofu policy.
+
+When `enable_ses_domain` is false and `ses_from_email` is set, Cognito still uses an identity you verified yourself (`identity/<address>`). When the flag is true, Cognito uses the domain identity this stack creates. See [infra/README.md](infra/README.md) for the variables and the two steps that stay manual: registrar name-server delegation, and SES production access in the console.
 
 The functions then run as the Lambda execution role this deploy creates. That role is what calls STS `AssumeRole` into customer accounts.
 

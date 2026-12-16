@@ -31,6 +31,28 @@ export_if cognito_callback_urls "${COGNITO_CALLBACK_URLS:-}"
 export_if cognito_logout_urls "${COGNITO_LOGOUT_URLS:-}"
 export_if frontend_aliases "${FRONTEND_ALIASES:-}"
 export_if extra_lambda_invoke_arns "${EXTRA_LAMBDA_INVOKE_ARNS:-}"
+export_if domain_name "${DOMAIN_NAME:-}"
+export_if route53_zone_id "${ROUTE53_ZONE_ID:-}"
+export_if frontend_hostname "${FRONTEND_HOSTNAME:-}"
+export_if api_hostname "${API_HOSTNAME:-}"
+export_if ses_domain "${SES_DOMAIN:-}"
+export_if ses_mail_from_domain "${SES_MAIL_FROM_DOMAIN:-}"
+export_if waf_rate_limit "${WAF_RATE_LIMIT:-}"
+
+export_bool() {
+  local name="$1"
+  local value="$2"
+  case "${value}" in
+    true|false)
+      export "TF_VAR_${name}=${value}"
+      ;;
+  esac
+}
+
+export_bool enable_ses_domain "${ENABLE_SES_DOMAIN:-}"
+export_bool enable_ses_mail_from "${ENABLE_SES_MAIL_FROM:-}"
+export_bool ses_wait_for_verification "${SES_WAIT_FOR_VERIFICATION:-}"
+export_bool enable_waf "${ENABLE_WAF:-}"
 
 # Self-hosted copies set these to the string false. An unset variable keeps
 # the Terraform default (billing on, Google IdP on).
