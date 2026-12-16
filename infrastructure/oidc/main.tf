@@ -19,9 +19,13 @@ terraform {
 }
 
 # --- OIDC Provider ---
-# GitHub's OIDC provider — only ONE per account (shared across all repos)
+# GitHub's OIDC provider — only ONE per account (shared across all repos).
+# The account bootstrap stack creates the same provider. Set
+# create_oidc_provider = false to reuse it instead of colliding.
 
 resource "aws_iam_openid_connect_provider" "github" {
+  count = var.create_oidc_provider ? 1 : 0
+
   url             = "https://token.actions.githubusercontent.com"
   client_id_list  = ["sts.amazonaws.com"]
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
@@ -30,6 +34,19 @@ resource "aws_iam_openid_connect_provider" "github" {
     ManagedBy = "FleetMarshal"
     Purpose   = "GitHub Actions OIDC Federation"
   }
+}
+
+data "aws_iam_openid_connect_provider" "github" {
+  count = var.create_oidc_provider ? 0 : 1
+  url   = "https://token.actions.githubusercontent.com"
+}
+
+locals {
+  github_oidc_provider_arn = (
+    var.create_oidc_provider
+    ? aws_iam_openid_connect_provider.github[0].arn
+    : data.aws_iam_openid_connect_provider.github[0].arn
+  )
 }
 
 # --- Pipeline IAM Role ---
@@ -48,7 +65,7 @@ resource "aws_iam_role" "pipeline" {
       {
         Effect = "Allow"
         Principal = {
-          Federated = aws_iam_openid_connect_provider.github.arn
+          Federated = local.github_oidc_provider_arn
         }
         Action = "sts:AssumeRoleWithWebIdentity"
         Condition = {

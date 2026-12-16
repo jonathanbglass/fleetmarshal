@@ -108,6 +108,7 @@ Set these before you deploy. Placeholders below are not real accounts.
 | `COGNITO_CALLBACK_URLS` | JSON array of OAuth callbacks. Default is `http://localhost:5173/` only. |
 | `COGNITO_LOGOUT_URLS` | JSON array of OAuth logout URLs. Same default. |
 | `PLATFORM_ADMIN_EMAILS` | Comma-separated emails allowed to call platform admin APIs. Empty means nobody. |
+| `DEMO_ADMIN_EMAILS` | Comma-separated emails allowed to set `isDemo` on a connection. Empty means nobody. The frontend build reads the same list as `VITE_DEMO_ADMIN_EMAILS`. |
 | `ADMIN_NOTIFICATION_EMAIL` | Inbox for new-signup mail. Empty skips the mail. |
 | `STRIPE_PRICE_ID` | Stripe Price id used when billing is enabled. Empty omits it. |
 | `CLOUDAUDITOR_ACCOUNT_ID` | Account that hosts optional CloudAuditor Lambdas. Empty omits the variable. Invoke ARNs go in `EXTRA_LAMBDA_INVOKE_ARNS` (a JSON array). |
@@ -134,7 +135,9 @@ Stripe keys, the Google OAuth client, and the policy callback token are not in t
 
 A new clone has no Actions variables and no secrets. Both deploy workflows then print that `AWS_DEPLOY_ROLE_ARN` or `TF_STATE_BUCKET` is unset, skip every AWS and OpenTofu step, and the job succeeds. They do not deploy. Set those two variables only after the deploy role and the state bucket exist. `ci.yml` runs tests and `tofu validate` and does not need AWS. `.github/workflows/installer-disconnect.yml` is `workflow_dispatch` only. If you run it while `AWS_DEPLOY_ROLE_ARN` is unset, it stops before calling AWS.
 
-`infrastructure/oidc/` creates the account's GitHub OIDC provider and a separate pipeline role for the policies repository. Reuse that provider when it already exists. An account allows one provider for `https://token.actions.githubusercontent.com`. Point `AWS_DEPLOY_ROLE_ARN` at a platform deploy role for this repository. The pipeline role trusts the policies repository on any ref and can assume customer roles. It is the wrong role for these workflows.
+`infrastructure/oidc/` can create the account's GitHub OIDC provider and a separate pipeline role for the policies repository. An account allows one provider for `https://token.actions.githubusercontent.com`. Set `create_oidc_provider = false` when the account bootstrap stack, or anything else, already created that provider. The module then reads the existing provider. Point `AWS_DEPLOY_ROLE_ARN` at a platform deploy role for this repository. The pipeline role trusts the policies repository on any ref and can assume customer roles. It is the wrong role for these workflows.
+
+The frontend workflow passes `VITE_FLEETMARSHAL_ACCOUNT_ID` and `VITE_MGMT_ROLE_TEMPLATE_URL` into the production build. Set the GitHub variables to override them. When they are unset, the account id comes from the deploy role and the template URL comes from the `frontend_url` output, `APP_URL`, or the CloudFront hostname, plus `/cf/fleetmarshal-mgmt-role.yaml`.
 
 #### Repository variables
 

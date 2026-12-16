@@ -108,51 +108,12 @@ See [installer/README.md](installer/README.md). The CloudFormation template crea
 
 ### AWS Organization Setup (Cross-Account Roles)
 
-To allow FleetMarshal to scan all accounts in your AWS Organization, you must deploy a cross-account IAM role to every member account. The easiest way to do this is using **AWS CloudFormation StackSets**.
+FleetMarshal assumes two roles, and neither is named `FleetMarshal-SecurityAudit`.
 
-1.  **Log in to your Management Account** (or Delegated Admin account).
-2.  Go to **CloudFormation** > **StackSets** > **Create StackSet**.
-3.  **Permissions**: Service-managed permissions (allows automatic deployment to new accounts).
-4.  **Template**: Create a file named `fleetmarshal-role.yaml` with the following content:
-    ```yaml
-    AWSTemplateFormatVersion: '2010-09-09'
-    Description: Cross-account role for FleetMarshal security audits.
-    Resources:
-      FleetMarshalRole:
-        Type: AWS::IAM::Role
-        Properties:
-          RoleName: FleetMarshal-SecurityAudit
-          AssumeRolePolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Principal:
-                  AWS: arn:aws:iam::<YOUR_DEPLOYMENT_ACCOUNT_ID>:root
-                Action: sts:AssumeRole
-          ManagedPolicyArns:
-            - arn:aws:iam::aws:policy/SecurityAudit
-            - arn:aws:iam::aws:policy/job-function/ViewOnlyAccess
-          Policies:
-            - PolicyName: FleetMarshalRemediation
-              PolicyDocument:
-                Version: '2012-10-17'
-                Statement:
-                  - Effect: Allow
-                    Action:
-                      - s3:PutBucketPublicAccessBlock
-                      - s3:PutAccountPublicAccessBlock
-                      - organizations:ListAccounts
-                      - organizations:ListRoots
-                      - organizations:ListPolicies
-                      - organizations:CreatePolicy
-                      - organizations:AttachPolicy
-                      - organizations:EnablePolicyType
-                    Resource: "*"
-    ```
-    *Replace `<YOUR_DEPLOYMENT_ACCOUNT_ID>` with the account ID where FleetMarshal backend is deployed.*
-5.  **Target Options**: Deploy to Organization > Select "Deploy to organization" (root).
-6.  **Regions**: Select `us-east-1` (IAM roles are global, but StackSets requires a region).
-7.  **Submit**. AWS will now deploy this role to every existing and future account in your organization.
+1. In the organization management account, deploy `infrastructure/fleetmarshal-mgmt-role.yaml` (the same file as `frontend/public/cf/fleetmarshal-mgmt-role.yaml`). It creates `FleetMarshalRole`. Set `FleetMarshalAccountId` to the account that runs FleetMarshal and `ExternalId` to the value on the connection form. The role trust policy requires that external ID.
+2. From that management account, deploy `infrastructure/fleetmarshal-member-role.yaml` as a service-managed StackSet. It creates `FleetMarshal-SecurityRemediation` in each member account. That is the role scans and remediations assume. Steps are in [infrastructure/deploy_stackset.md](infrastructure/deploy_stackset.md).
+
+An account that is not in an organization can still be connected. Validation records it as `standalone-<account id>` and scans that account only.
 
 ### Custom domain, email, and WAF
 

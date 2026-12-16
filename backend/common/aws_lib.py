@@ -1,5 +1,6 @@
 import boto3
 import json
+from botocore.exceptions import ClientError
 
 def assume_role(role_arn, external_id=None, session_name="FleetMarshalScan"):
     """
@@ -44,17 +45,43 @@ def chained_assume_role(source_session, role_arn, session_name="FleetMarshalChai
         aws_session_token=credentials['SessionToken']
     )
 
+def _organizations_not_in_use(error):
+    return error.response.get('Error', {}).get('Code') == 'AWSOrganizationsNotInUseException'
+
+
+def standalone_account(session):
+    """The caller account, for a role that is not a member of an organization."""
+    identity = session.client('sts').get_caller_identity()
+    account_id = identity['Account']
+    return {
+        'Id': account_id,
+        'Arn': identity.get('Arn', ''),
+        'Name': account_id,
+        'Email': '',
+        'Status': 'ACTIVE',
+        'Standalone': True,
+    }
+
+
 def get_all_accounts(org_session):
     """
     Lists all ACTIVE accounts in the AWS Organization.
+
+    An account that is not in an organization is returned as the only account.
+    AccessDenied and other Organizations errors still raise.
     """
     org_client = org_session.client('organizations')
     accounts = []
-    paginator = org_client.get_paginator('list_accounts')
-    for page in paginator.paginate():
-        for acc in page['Accounts']:
-            if acc['Status'] == 'ACTIVE':
-                accounts.append(acc)
+    try:
+        paginator = org_client.get_paginator('list_accounts')
+        for page in paginator.paginate():
+            for acc in page['Accounts']:
+                if acc['Status'] == 'ACTIVE':
+                    accounts.append(acc)
+    except ClientError as exc:
+        if not _organizations_not_in_use(exc):
+            raise
+        return [standalone_account(org_session)]
     return accounts
 
 def check_s3_public_access(session):

@@ -64,6 +64,47 @@ class TestGetAllAccounts:
         assert accounts[0]['Id'] == '111'
         mock_session.client.assert_called_with('organizations')
 
+    def test_standalone_account_when_organizations_is_not_in_use(self):
+        """An account outside AWS Organizations is the only scan target."""
+        from botocore.exceptions import ClientError
+        from common.aws_lib import get_all_accounts
+
+        mock_session = MagicMock()
+        mock_org = MagicMock()
+        mock_sts = MagicMock()
+
+        def client(service):
+            if service == 'organizations':
+                return mock_org
+            if service == 'sts':
+                return mock_sts
+            raise AssertionError(service)
+
+        mock_session.client.side_effect = client
+        mock_org.get_paginator.return_value.paginate.side_effect = ClientError(
+            {'Error': {'Code': 'AWSOrganizationsNotInUseException', 'Message': 'not in an org'}},
+            'ListAccounts',
+        )
+        mock_sts.get_caller_identity.return_value = {'Account': '123456789012', 'Arn': 'arn:aws:sts::123456789012:assumed-role/FleetMarshalRole/s'}
+
+        accounts = get_all_accounts(mock_session)
+        assert accounts[0]['Id'] == '123456789012'
+        assert accounts[0]['Standalone'] is True
+
+    def test_organizations_access_denied_still_raises(self):
+        from botocore.exceptions import ClientError
+        from common.aws_lib import get_all_accounts
+
+        mock_session = MagicMock()
+        mock_org = MagicMock()
+        mock_session.client.return_value = mock_org
+        mock_org.get_paginator.return_value.paginate.side_effect = ClientError(
+            {'Error': {'Code': 'AccessDeniedException', 'Message': 'denied'}},
+            'ListAccounts',
+        )
+        with pytest.raises(ClientError):
+            get_all_accounts(mock_session)
+
 
 # ──────────────────────────────────────────────────────────────
 #  check_s3_public_access

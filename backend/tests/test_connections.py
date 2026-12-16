@@ -311,6 +311,53 @@ class TestValidateConnection:
         assert org_id == 'o-test'
         assert is_ct is True
 
+    def test_standalone_account_connects_without_an_organization(self):
+        """DescribeOrganization AWSOrganizationsNotInUseException is a single-account connection."""
+        from botocore.exceptions import ClientError
+        from connections import _validate_connection
+
+        mock_session = MagicMock()
+        mock_org = MagicMock()
+        mock_sts = MagicMock()
+
+        def client_factory(service):
+            if service == 'organizations':
+                return mock_org
+            if service == 'sts':
+                return mock_sts
+            return MagicMock()
+
+        mock_session.client.side_effect = client_factory
+        mock_org.describe_organization.side_effect = ClientError(
+            {'Error': {'Code': 'AWSOrganizationsNotInUseException', 'Message': 'not in an org'}},
+            'DescribeOrganization',
+        )
+        mock_sts.get_caller_identity.return_value = {'Account': '123456789012'}
+
+        with patch('connections.assume_role', return_value=mock_session):
+            org_id, is_ct = _validate_connection(
+                'arn:aws:iam::123456789012:role/FleetMarshalRole', 'ext-1'
+            )
+
+        assert org_id == 'standalone-123456789012'
+        assert is_ct is False
+
+    def test_organizations_access_denied_still_fails_validation(self):
+        from botocore.exceptions import ClientError
+        from connections import _validate_connection
+
+        mock_session = MagicMock()
+        mock_org = MagicMock()
+        mock_session.client.return_value = mock_org
+        mock_org.describe_organization.side_effect = ClientError(
+            {'Error': {'Code': 'AccessDeniedException', 'Message': 'denied'}},
+            'DescribeOrganization',
+        )
+
+        with patch('connections.assume_role', return_value=mock_session):
+            with pytest.raises(ClientError):
+                _validate_connection('arn:aws:iam::123456789012:role/FleetMarshalRole', 'ext-1')
+
 
 class TestUpdateMgmtStack:
     @mock_aws

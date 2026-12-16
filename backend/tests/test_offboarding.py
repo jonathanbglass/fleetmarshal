@@ -92,6 +92,54 @@ class TestTrialExpiration:
         ).get('Item')
         assert tenant['tier'] == 'free_trial'
 
+    @mock_aws
+    def test_billing_off_does_not_expire_or_purge(self, aws_mock, monkeypatch):
+        """A self-hosted install with billing off never disables or deletes tenants."""
+        monkeypatch.setenv('BILLING_ENABLED', 'false')
+        ddb = aws_mock
+        expired_ts = int(time.time()) - 86400
+        grace_start = int(time.time()) - (8 * 86400)
+        ddb.Table('fleetmarshal-tenants-test').put_item(Item={
+            'tenantId': 't-selfhost',
+            'businessName': 'Self Host',
+            'tier': 'free_trial',
+            'trialEndsAt': expired_ts,
+            'maxAccounts': 10,
+            'maxOrganizations': 1,
+        })
+        ddb.Table('fleetmarshal-tenants-test').put_item(Item={
+            'tenantId': 't-disabled',
+            'businessName': 'Keep Me',
+            'tier': 'disabled',
+            'disabledAt': grace_start,
+            'maxAccounts': 10,
+            'maxOrganizations': 1,
+        })
+        ddb.Table('fleetmarshal-users-test').put_item(Item={
+            'email': 'owner@example.com',
+            'tenantId': 't-disabled',
+            'role': 'Admin',
+        })
+
+        from offboarding import check_trial_expirations
+        result = check_trial_expirations({}, {})
+        body = json.loads(result['body'])
+        assert body['expired'] == 0
+        assert body['purged'] == 0
+        assert body['reason'] == 'billing_disabled'
+
+        still_trial = ddb.Table('fleetmarshal-tenants-test').get_item(
+            Key={'tenantId': 't-selfhost'}
+        ).get('Item')
+        assert still_trial['tier'] == 'free_trial'
+        still_disabled = ddb.Table('fleetmarshal-tenants-test').get_item(
+            Key={'tenantId': 't-disabled'}
+        ).get('Item')
+        assert still_disabled['tier'] == 'disabled'
+        assert ddb.Table('fleetmarshal-users-test').get_item(
+            Key={'email': 'owner@example.com'}
+        ).get('Item') is not None
+
 
 class TestDataPurge:
     """Test full tenant data purge."""

@@ -10,7 +10,7 @@ import json
 import time
 import os
 import boto3
-from common.utils import get_user_tenant
+from common.aws_lib import get_all_accounts
 from common.encoders import decimal_default
 
 dynamodb = boto3.resource('dynamodb')
@@ -31,17 +31,29 @@ def _get_function_name(base_name):
 
 
 def _find_demo_connections():
-    """Find connections tagged as demo environments."""
+    """Find connections explicitly tagged isDemo.
+
+    A name that contains "demo" is not enough. That match used to reset
+    customer accounts whose display name happened to include the word.
+    """
     table = dynamodb.Table(CONNECTIONS_TABLE)
     resp = table.scan()
-    return [c for c in resp.get('Items', [])
-            if c.get('isDemo') or 'demo' in c.get('name', '').lower()]
+    return [c for c in resp.get('Items', []) if c.get('isDemo') is True]
 
 
-def _assume_mgmt_role(role_arn):
-    """Assume the management account role."""
+def _assume_mgmt_role(role_arn, external_id=None):
+    """Assume the management account role.
+
+    FleetMarshalRole's trust policy requires the connection's ExternalId.
+    """
     sts = boto3.client('sts')
-    creds = sts.assume_role(RoleArn=role_arn, RoleSessionName='DemoReset')['Credentials']
+    params = {
+        'RoleArn': role_arn,
+        'RoleSessionName': 'DemoReset',
+    }
+    if external_id:
+        params['ExternalId'] = external_id
+    creds = sts.assume_role(**params)['Credentials']
     return boto3.Session(
         aws_access_key_id=creds['AccessKeyId'],
         aws_secret_access_key=creds['SecretAccessKey'],
@@ -65,14 +77,15 @@ def _assume_member_role(mgmt_session, account_id):
 
 
 def _get_member_accounts(mgmt_session):
-    """List active member accounts (excluding management)."""
+    """List active member accounts (excluding management).
+
+    A demo connection that is not in an organization resets that one account.
+    """
     mgmt_acct = mgmt_session.client('sts').get_caller_identity()['Account']
-    org = mgmt_session.client('organizations')
-    accounts = []
-    for page in org.get_paginator('list_accounts').paginate():
-        for acc in page['Accounts']:
-            if acc['Status'] == 'ACTIVE' and acc['Id'] != mgmt_acct:
-                accounts.append(acc)
+    accounts = [
+        acc for acc in get_all_accounts(mgmt_session)
+        if acc.get('Id') != mgmt_acct and acc.get('Status', 'ACTIVE') == 'ACTIVE'
+    ]
     return accounts, mgmt_acct
 
 
@@ -194,7 +207,7 @@ def handler(event, context):
             continue
 
         try:
-            mgmt_session = _assume_mgmt_role(role_arn)
+            mgmt_session = _assume_mgmt_role(role_arn, conn.get('externalId'))
             members, mgmt_acct = _get_member_accounts(mgmt_session)
         except Exception as e:
             print(f'  Failed to assume mgmt role: {e}')

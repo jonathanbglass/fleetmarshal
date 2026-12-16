@@ -94,3 +94,13 @@ jobs:
         run: |
           tofu init -backend=false -input=false
           tofu validate
+
+      - name: tofu fmt oidc
+        working-directory: infrastructure/oidc
+        run: tofu fmt -check -recursive
+
+      - name: tofu validate oidc
+        working-directory: infrastructure/oidc
+        run: |
+          tofu init -backend=false -input=false
+          tofu validate
