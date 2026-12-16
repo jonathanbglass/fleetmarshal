@@ -165,6 +165,12 @@ Two steps stay outside OpenTofu:
 
 `enable_ses_domain` publishes the domain identity. Cognito's sender ARN is that domain (`identity/example.com`) when `ses_from_email` is an address at the domain. The functions send with `sender_email` as the From address, which the domain identity covers.
 
+### Control Tower landing zone
+
+`infrastructure/landing-zone` is a separate OpenTofu root with its own state. It is not applied by the app deploy workflows. From the management account it creates the organization, the security OU, the log archive and audit accounts, the Control Tower IAM roles, and the landing zone. That apply takes about an hour.
+
+Before you run it: the management account exists, root MFA and a payment method are in place, a state bucket is bootstrapped (`infra/bootstrap` is enough; use state key `fleetmarshal/landing-zone/terraform.tfstate`), and IAM Identity Center is enabled in the home region when the manifest turns access management on. Details, including optional controls, Account Factory accounts, and the member-role stack set, are in [infrastructure/landing-zone/README.md](infrastructure/landing-zone/README.md).
+
 ### Frontend
 The contents of the `dist` folder can be deployed to an S3 bucket configured for static website hosting, potentially served via CloudFront for HTTPS.
 

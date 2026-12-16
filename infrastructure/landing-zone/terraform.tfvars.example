@@ -1,0 +1,35 @@
+# Copy to terraform.tfvars and replace the placeholders. Do not commit it.
+
+aws_region       = "us-east-1"
+governed_regions = ["us-east-1"]
+
+log_archive_account_email = "log-archive@example.com"
+audit_account_email       = "audit@example.com"
+log_archive_account_name  = "Log archive"
+audit_account_name        = "Audit"
+
+security_ou_name           = "Security"
+organizational_unit_names  = ["Sandbox"]
+enable_iam_identity_center = true
+enable_backup              = false
+
+# controls = [
+#   {
+#     control_identifier = "arn:aws:controltower:us-east-1::control/EXAMPLE"
+#     target_ou_name     = "Security"
+#   }
+# ]
+
+# account_factory_accounts = [
+#   {
+#     name                = "Example workload"
+#     email               = "workload@example.com"
+#     ou_name             = "Sandbox"
+#     sso_user_email      = "admin@example.com"
+#     sso_user_first_name = "Example"
+#     sso_user_last_name  = "Admin"
+#   }
+# ]
+
+# member_role_management_account_id = "000000000000"
+# member_role_connected_account_id  = "000000000000"

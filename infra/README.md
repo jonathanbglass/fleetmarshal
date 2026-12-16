@@ -2,6 +2,8 @@
 
 OpenTofu configures the API, Lambdas, DynamoDB, Cognito, schedules, alarms, and the SPA bucket and CloudFront distribution. There is no Serverless Framework account and no `SERVERLESS_ACCESS_KEY`.
 
+The Control Tower landing zone is a different root module, `infrastructure/landing-zone`, with its own state key. The app deploy workflows do not apply it. See that directory's README for the management-account prerequisites and the landing zone apply, which takes about an hour.
+
 Resource names stay `<service>-<stage>-<function>` (default `fleetmarshal-dev-<function>`). Lambda environment variable names match the previous stack. Values that used to be account-specific (addresses, callback URLs, the Stripe Price id, extra Lambda ARNs) are variables. See `terraform.tfvars.example`.
 
 ## Layout
