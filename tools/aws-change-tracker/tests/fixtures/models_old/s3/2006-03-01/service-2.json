@@ -1,0 +1,47 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2006-03-01",
+    "endpointPrefix": "s3",
+    "serviceId": "S3",
+    "uid": "s3-2006-03-01"
+  },
+  "operations": {
+    "ListBuckets": {
+      "name": "ListBuckets",
+      "documentation": "Returns the list of buckets.",
+      "input": {"shape": "ListBucketsRequest"}
+    },
+    "PutBucketLogging": {
+      "name": "PutBucketLogging",
+      "documentation": "Sets the logging parameters for a bucket.",
+      "input": {"shape": "PutBucketLoggingRequest"}
+    },
+    "DeletePublicAccessBlock": {
+      "name": "DeletePublicAccessBlock",
+      "documentation": "Removes the public access block.",
+      "input": {"shape": "DeletePublicAccessBlockRequest"}
+    },
+    "GetBucketWebsite": {
+      "name": "GetBucketWebsite",
+      "documentation": "Returns the website configuration.",
+      "input": {"shape": "GetBucketWebsiteRequest"}
+    }
+  },
+  "shapes": {
+    "ListBucketsRequest": {"type": "structure", "members": {}},
+    "PutBucketLoggingRequest": {
+      "type": "structure",
+      "members": {"Bucket": {"shape": "BucketName"}}
+    },
+    "DeletePublicAccessBlockRequest": {
+      "type": "structure",
+      "members": {"Bucket": {"shape": "BucketName"}}
+    },
+    "GetBucketWebsiteRequest": {
+      "type": "structure",
+      "members": {"Bucket": {"shape": "BucketName"}}
+    },
+    "BucketName": {"type": "string"}
+  }
+}

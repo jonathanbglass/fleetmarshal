@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Recent Announcements</title>
+    <item>
+      <title>Amazon S3 now supports default bucket encryption keys</title>
+      <link>https://aws.amazon.com/about-aws/whats-new/2026/01/s3-default-encryption-keys/</link>
+      <guid>s3-default-encryption-keys</guid>
+      <pubDate>Mon, 12 Jan 2026 15:04:00 GMT</pubDate>
+      <description>&lt;p&gt;You can set a default encryption key on new buckets.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Amazon EC2 C9 instances are available in Europe (Stockholm)</title>
+      <link>https://aws.amazon.com/about-aws/whats-new/2026/01/ec2-c9-stockholm/</link>
+      <guid>ec2-c9-stockholm</guid>
+      <pubDate>Tue, 13 Jan 2026 15:04:00 GMT</pubDate>
+      <description>A new instance size is available in another region.</description>
+    </item>
+    <item>
+      <title>Older pricing change</title>
+      <link>https://aws.amazon.com/about-aws/whats-new/2025/12/older-pricing/</link>
+      <guid>older-pricing</guid>
+      <pubDate>Mon, 01 Dec 2025 15:04:00 GMT</pubDate>
+      <description>Price change for an existing feature.</description>
+    </item>
+    <item>
+      <title>Announcement with no usable link</title>
+      <link>http://aws.amazon.com/about-aws/whats-new/2026/01/insecure-link/</link>
+      <guid>insecure-link</guid>
+      <pubDate>Wed, 14 Jan 2026 15:04:00 GMT</pubDate>
+      <description>This item has no https citation.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,23 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2017-11-28",
+    "endpointPrefix": "guardduty",
+    "serviceId": "GuardDuty",
+    "uid": "guardduty-2017-11-28"
+  },
+  "operations": {
+    "CreateDetector": {
+      "name": "CreateDetector",
+      "documentation": "Creates a detector.",
+      "input": {"shape": "CreateDetectorRequest"}
+    }
+  },
+  "shapes": {
+    "CreateDetectorRequest": {
+      "type": "structure",
+      "members": {"Enable": {"shape": "Boolean"}}
+    },
+    "Boolean": {"type": "boolean"}
+  }
+}
