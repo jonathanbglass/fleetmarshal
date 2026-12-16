@@ -11,6 +11,8 @@ import json
 import os
 import sys
 
+from installer.bootstrap.local import command as bootstrap_command
+from installer.validate import InputError
 from installer.bootstrap.quick_create import quick_create_url
 from installer.bootstrap.render import write_templates
 from installer.disconnect.aws import delete_installer_role
@@ -32,6 +34,32 @@ def _env(name):
     if not value.strip():
         raise SystemExit(f"{name} is not set")
     return value
+
+
+def _cmd_bootstrap(args):
+    argv = []
+    if args.region:
+        argv.extend(["--region", args.region])
+    if args.github_org:
+        argv.extend(["--github-org", args.github_org])
+    if args.github_repo:
+        argv.extend(["--github-repo", args.github_repo])
+    if args.state_bucket:
+        argv.extend(["--state-bucket", args.state_bucket])
+    if args.state_key:
+        argv.extend(["--state-key", args.state_key])
+    if args.stack_name:
+        argv.extend(["--stack-name", args.stack_name])
+    if args.create_oidc:
+        argv.extend(["--create-oidc", args.create_oidc])
+    if args.yes:
+        argv.append("--yes")
+    if args.dry_run:
+        argv.append("--dry-run")
+    try:
+        bootstrap_command(argv)
+    except InputError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 def _cmd_render(_args):
@@ -142,6 +170,29 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("render").set_defaults(func=_cmd_render)
+
+    bootstrap = sub.add_parser(
+        "bootstrap",
+        description=(
+            "Create or update the state bucket, S3 lock, GitHub OIDC deploy role, "
+            "and Actions variables. Idempotent. --dry-run prints the plan."
+        ),
+    )
+    bootstrap.add_argument("--region", default="", help="AWS region. Prompted when omitted in a terminal.")
+    bootstrap.add_argument("--github-org", default="", help="GitHub owner. Detected with gh when omitted.")
+    bootstrap.add_argument("--github-repo", default="", help="GitHub repository. Detected with gh when omitted.")
+    bootstrap.add_argument("--state-bucket", default="", help="State bucket. Defaults to fleetmarshal-tf-state-<account>.")
+    bootstrap.add_argument("--state-key", default="", help="State object key. Default fleetmarshal/terraform.tfstate.")
+    bootstrap.add_argument("--stack-name", default="", help="CloudFormation stack name. Default FleetMarshal-AccountBootstrap.")
+    bootstrap.add_argument(
+        "--create-oidc",
+        default="",
+        choices=("true", "false"),
+        help="Create the GitHub OIDC provider. Default reuses a provider that already exists.",
+    )
+    bootstrap.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
+    bootstrap.add_argument("--dry-run", action="store_true", help="Print the plan. Do not change AWS or GitHub.")
+    bootstrap.set_defaults(func=_cmd_bootstrap)
     sub.add_parser("generate-signing-key").set_defaults(func=_cmd_signing_key)
 
     quick = sub.add_parser("quick-create")
