@@ -144,6 +144,7 @@ jobs:
           source infra/scripts/load_fleetmarshal_config.sh
           # shellcheck disable=SC1091
           source infra/scripts/export_tfvars.sh
+          python3 -m installer preflight
           bash infra/scripts/deploy_tofu.sh plan
 
       - name: OpenTofu apply
@@ -154,6 +155,7 @@ jobs:
           source infra/scripts/load_fleetmarshal_config.sh
           # shellcheck disable=SC1091
           source infra/scripts/export_tfvars.sh
+          python3 -m installer preflight
           bash infra/scripts/deploy_tofu.sh apply
 
       - name: Read OpenTofu outputs
@@ -210,3 +212,26 @@ jobs:
       - name: Invalidate CloudFront cache
         if: steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: aws cloudfront create-invalidation --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" --paths "/*"
+
+  smoke:
+    needs: deploy
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SMOKE_APP_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Smoke test
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          SMOKE_APP_URL: ${{ vars.SMOKE_APP_URL }}
+          SMOKE_API_URL: ${{ vars.SMOKE_API_URL }}
+          SMOKE_USERNAME: ${{ vars.SMOKE_USERNAME }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+          SMOKE_CLIENT_ID: ${{ vars.SMOKE_CLIENT_ID }}
+          SMOKE_CONNECTION_ID: ${{ vars.SMOKE_CONNECTION_ID }}
+        run: python3 -m installer smoke

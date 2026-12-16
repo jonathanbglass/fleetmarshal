@@ -33,6 +33,8 @@ bash scripts/bootstrap.sh --yes
 
 That creates the state bucket, the S3 lock file lifecycle, the GitHub OIDC deploy role, and the deploy policy. It sets three Actions variables: `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, and `TF_STATE_KMS_KEY_ARN`. Region, billing, DNS, SES, WAF, and the landing zone come from [`fleetmarshal.yaml`](fleetmarshal.yaml). Leave those features off for this first run. `--dry-run` prints the plan and does not write.
 
+`bash scripts/preflight.sh` checks credentials, the region, `fleetmarshal.yaml`, the state bucket, the callback parameter, the Route 53 zone when DNS is on, SES when mail is on, and the tool versions. Each failure says what to change. The deploy workflows run the same check before apply.
+
 ### 3. Let GitHub Actions deploy
 
 Commit and push to `main`, or run **Deploy Backend** and then **Deploy Frontend** from the Actions tab (`workflow_dispatch`). A push to `main` applies. The frontend workflow builds the site, uploads it, and invalidates CloudFront. You do not run `tofu apply` yourself.
@@ -46,6 +48,8 @@ Open the site and create the first user. On Connections, deploy `FleetMarshalRol
 In an organization, also deploy `infrastructure/fleetmarshal-member-role.yaml` as a StackSet so member accounts get `FleetMarshal-SecurityRemediation`. An account that is not in an organization can still connect. FleetMarshal records it as `standalone-<account id>` and scans that one account.
 
 Run a scan from the connection.
+
+After the site is up, `bash scripts/smoke.sh` checks that the site loads, the API answers, Cognito sign-in works, and a scan starts for a connected test account. Put the password in `SMOKE_PASSWORD`. Also set `SMOKE_APP_URL`, `SMOKE_API_URL`, `SMOKE_USERNAME`, `SMOKE_CLIENT_ID`, and `SMOKE_CONNECTION_ID`. On a push to `main`, the frontend workflow runs that smoke test only when the repository variable `SMOKE_APP_URL` is set. `SMOKE_PASSWORD` is a repository secret, not a variable.
 
 Local development, variable tables, and the policies repository are below. They are not required for this deploy.
 

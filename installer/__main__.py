@@ -12,6 +12,8 @@ import os
 import sys
 
 from installer.bootstrap.local import command as bootstrap_command
+from installer.preflight import command as preflight_command
+from installer.smoke import command as smoke_command
 from installer.validate import InputError
 from installer.bootstrap.quick_create import quick_create_url
 from installer.bootstrap.render import write_templates
@@ -34,6 +36,16 @@ def _env(name):
     if not value.strip():
         raise SystemExit(f"{name} is not set")
     return value
+
+
+def _cmd_preflight(args):
+    argv = ["--config", args.config] if args.config else []
+    preflight_command(argv)
+
+
+def _cmd_smoke(args):
+    argv = ["--allow-skip"] if args.allow_skip else []
+    smoke_command(argv)
 
 
 def _cmd_bootstrap(args):
@@ -172,6 +184,12 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("render").set_defaults(func=_cmd_render)
+    preflight = sub.add_parser("preflight", description="Check credentials, config, the zone, SES, and tool versions before apply.")
+    preflight.add_argument("--config", default="")
+    preflight.set_defaults(func=_cmd_preflight)
+    smoke = sub.add_parser("smoke", description="Check the site, the API, auth, and a scan after deploy.")
+    smoke.add_argument("--allow-skip", action="store_true")
+    smoke.set_defaults(func=_cmd_smoke)
 
     bootstrap = sub.add_parser(
         "bootstrap",
