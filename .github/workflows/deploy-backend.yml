@@ -134,6 +134,7 @@ jobs:
           source infra/scripts/load_fleetmarshal_config.sh
           # shellcheck disable=SC1091
           source infra/scripts/export_tfvars.sh
+          python3 -m installer preflight
           bash infra/scripts/deploy_tofu.sh plan
 
       - name: OpenTofu apply
@@ -144,4 +145,5 @@ jobs:
           source infra/scripts/load_fleetmarshal_config.sh
           # shellcheck disable=SC1091
           source infra/scripts/export_tfvars.sh
+          python3 -m installer preflight
           bash infra/scripts/deploy_tofu.sh apply
