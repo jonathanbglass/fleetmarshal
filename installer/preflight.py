@@ -6,7 +6,13 @@ from pathlib import Path
 
 from botocore.exceptions import ClientError
 
-from installer.config import load_config
+from installer.config import (
+    WORKFLOW_LOG_BUCKET_PREFIX,
+    WORKFLOW_LOG_KEY_ALIAS,
+    load_config,
+    workflow_log_bucket,
+    workflow_log_enabled,
+)
 from installer.validate import InputError, region as valid_region
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -273,8 +279,79 @@ def check_ses(ses, sesv2, data):
     return ok("ses", f"{domain} is verified and production access is enabled")
 
 
+def _whole_days(override, fallback):
+    chosen = override if str(override or "").strip() else fallback
+    if isinstance(chosen, bool):
+        return None
+    if isinstance(chosen, int):
+        return chosen
+    text = str(chosen).strip()
+    if text.isdigit():
+        return int(text)
+    return None
+
+
+def check_workflow_logs(data, env, sts, s3, kms):
+    valid, enabled = workflow_log_enabled(data, env)
+    if not valid:
+        return fail("workflow-logs", enabled)
+    if not enabled:
+        return skip(
+            "workflow-logs",
+            "logs.archive_enabled is false. Deploy logs stay in GitHub. "
+            "Re-run bash scripts/bootstrap.sh --yes, set logs.archive_enabled to true, then apply. "
+            "The archive job skips until the bucket exists.",
+        )
+    logs = data.get("logs") or {}
+    transition = _whole_days(env.get("LOG_ARCHIVE_TRANSITION_DAYS"), logs.get("transition_days", 90))
+    expiry = _whole_days(env.get("LOG_ARCHIVE_EXPIRY_DAYS"), logs.get("expiry_days", 365))
+    if transition is None or expiry is None or transition < 1 or expiry <= transition:
+        return fail(
+            "workflow-logs",
+            "logs.transition_days must be at least 1 and logs.expiry_days must be greater than it.",
+        )
+    explicit = str(env.get("LOG_ARCHIVE_BUCKET") or logs.get("bucket") or "").strip()
+    if explicit and not explicit.startswith(WORKFLOW_LOG_BUCKET_PREFIX):
+        return fail(
+            "workflow-logs",
+            f"Log bucket {explicit} must start with {WORKFLOW_LOG_BUCKET_PREFIX} "
+            "so the deploy role policy matches it.",
+        )
+    try:
+        account = sts.get_caller_identity().get("Account", "")
+    except Exception as exc:
+        return fail("workflow-logs", f"Cannot read the account id ({exc.__class__.__name__}).")
+    bucket = workflow_log_bucket(account, explicit)
+    try:
+        kms.describe_key(KeyId=WORKFLOW_LOG_KEY_ALIAS)
+    except ClientError as exc:
+        code = exc.response["Error"].get("Code", "")
+        return fail(
+            "workflow-logs",
+            f"KMS alias {WORKFLOW_LOG_KEY_ALIAS} is not usable ({code}). "
+            "Re-run bash scripts/bootstrap.sh --yes. It creates the key and grants the deploy role "
+            "kms:Encrypt and kms:GenerateDataKey on it, without kms:Decrypt.",
+        )
+    try:
+        s3.get_bucket_location(Bucket=bucket)
+    except ClientError as exc:
+        code = exc.response["Error"].get("Code", "")
+        if code in {"NoSuchBucket", "404", "NotFound"}:
+            return warn(
+                "workflow-logs",
+                f"Log bucket {bucket} does not exist yet. Apply creates it. "
+                "The archive job warns and skips until the bucket exists.",
+            )
+        return fail(
+            "workflow-logs",
+            f"Cannot read log bucket {bucket} ({code}). Re-run bash scripts/bootstrap.sh --yes "
+            "so the deploy role can manage fleetmarshal-workflow-logs-* buckets.",
+        )
+    return ok("workflow-logs", f"{bucket} exists. Archive uploads use s3:PutObject only.")
+
+
 def run_preflight(data, *, env, run, aws, in_actions=False):
-    """aws provides sts, s3, ssm, route53, ses, and sesv2. run(argv) returns an object with returncode, stdout, stderr."""
+    """aws provides sts, s3, ssm, route53, ses, sesv2, and kms. run(argv) returns an object with returncode, stdout, stderr."""
     configured_region = str(data.get("region") or "")
     checks = [
         check_python(),
@@ -291,6 +368,7 @@ def run_preflight(data, *, env, run, aws, in_actions=False):
         check_callback_parameter(aws.ssm),
         check_zone(aws.route53, data),
         check_ses(aws.ses, aws.sesv2, data),
+        check_workflow_logs(data, env, aws.sts, aws.s3, aws.kms),
     ]
     if data.get("billing") is True:
         checks.append(fail(
@@ -349,6 +427,7 @@ def command(argv=None):
             self.route53 = session.client("route53")
             self.ses = session.client("ses", region_name=chosen)
             self.sesv2 = session.client("sesv2", region_name=chosen)
+            self.kms = session.client("kms", region_name=chosen)
 
     def run(cmd):
         try:

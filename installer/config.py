@@ -55,6 +55,31 @@ def load_config(path):
     return parse_config(file.read_text())
 
 
+WORKFLOW_LOG_BUCKET_PREFIX = "fleetmarshal-workflow-logs-"
+WORKFLOW_LOG_KEY_ALIAS = "alias/fleetmarshal-workflow-logs"
+
+
+def workflow_log_enabled(data, env=None):
+    """Return (valid, enabled). A non-empty LOG_ARCHIVE_ENABLED override wins."""
+    env = env or {}
+    override = str(env.get("LOG_ARCHIVE_ENABLED") or "").strip().lower()
+    if override in {"true", "false"}:
+        return True, override == "true"
+    if override:
+        return False, (
+            "LOG_ARCHIVE_ENABLED must be true or false. "
+            "A non-empty GitHub variable overrides fleetmarshal.yaml."
+        )
+    return True, bool((data.get("logs") or {}).get("archive_enabled", False))
+
+
+def workflow_log_bucket(account, explicit=""):
+    name = str(explicit or "").strip()
+    if name:
+        return name
+    return f"{WORKFLOW_LOG_BUCKET_PREFIX}{account}"
+
+
 def _text(value):
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -67,6 +92,7 @@ def shell_assignments(data):
     ses = data.get("ses") or {}
     waf = data.get("waf") or {}
     landing = data.get("landing_zone") or {}
+    logs = data.get("logs") or {}
     pairs = [
         ("AWS_REGION", data.get("region", "")),
         ("BILLING_ENABLED", data.get("billing", False)),
@@ -88,6 +114,12 @@ def shell_assignments(data):
         ("ENABLE_WAF", waf.get("enabled", False)),
         ("WAF_RATE_LIMIT", waf.get("rate_limit", "")),
         ("LANDING_ZONE_ENABLED", landing.get("enabled", False)),
+        ("LOG_ARCHIVE_ENABLED", logs.get("archive_enabled", False)),
+        ("LOG_ARCHIVE_BUCKET", logs.get("bucket", "")),
+        ("LOG_ARCHIVE_TRANSITION_DAYS", logs.get("transition_days", "")),
+        ("LOG_ARCHIVE_EXPIRY_DAYS", logs.get("expiry_days", "")),
+        ("LOG_ARCHIVE_OBJECT_LOCK", logs.get("object_lock", False)),
+        ("LOG_ARCHIVE_OBJECT_LOCK_DAYS", logs.get("object_lock_days", "")),
     ]
     rendered = []
     for key, value in pairs:
@@ -105,6 +137,7 @@ def summary(data):
     ses = data.get("ses") or {}
     waf = data.get("waf") or {}
     landing = data.get("landing_zone") or {}
+    logs = data.get("logs") or {}
     return {
         "region": data.get("region") or "us-east-1",
         "billing": bool(data.get("billing", False)),
@@ -113,4 +146,5 @@ def summary(data):
         "ses": bool(ses.get("enabled", False)),
         "waf": bool(waf.get("enabled", False)),
         "landingZone": bool(landing.get("enabled", False)),
+        "logs": bool(logs.get("archive_enabled", False)),
     }

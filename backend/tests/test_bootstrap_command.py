@@ -22,6 +22,7 @@ from installer.validate import InputError
 
 ACCOUNT = "123456789012"
 KMS = f"arn:aws:kms:us-east-1:{ACCOUNT}:key/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+LOG_KMS = f"arn:aws:kms:us-east-1:{ACCOUNT}:key/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
 ROLE = f"arn:aws:iam::{ACCOUNT}:role/fleetmarshal-github-deploy"
 
 
@@ -58,6 +59,7 @@ class MemoryAws:
             "DeployRoleArn": ROLE,
             "StateBucketName": bucket,
             "StateKmsKeyArn": KMS,
+            "WorkflowLogKmsKeyArn": LOG_KMS,
             "StateKey": "fleetmarshal/terraform.tfstate",
             "Region": "us-east-1",
         }
@@ -141,6 +143,10 @@ def test_dry_run_does_not_deploy_or_set_variables():
     assert ["gh", "variable", "set", "AWS_DEPLOY_ROLE_ARN", "--repo", "acme/fleetmarshal"] in result["commands"]
     assert ["gh", "variable", "set", "TF_STATE_BUCKET", "--repo", "acme/fleetmarshal"] in result["commands"]
     assert ["gh", "variable", "set", "TF_STATE_KMS_KEY_ARN", "--repo", "acme/fleetmarshal"] in result["commands"]
+    assert ["gh", "variable", "set", "WORKFLOW_LOG_KMS_KEY_ARN", "--repo", "acme/fleetmarshal"] in result["commands"]
+    assert "warns and skips" in result["workflowLogs"]["note"]
+    assert result["workflowLogs"]["archiveEnabled"] is False
+    assert result["config"]["logs"] is False
     assert all(cmd[3] != "BILLING_ENABLED" for cmd in result["commands"])
     assert result["config"]["billing"] is False
     assert result["config"]["waf"] is False
@@ -171,6 +177,7 @@ def test_apply_sets_variables_and_no_secrets():
     assert "BILLING_ENABLED" not in result["variables"]
     assert result["variables"]["AWS_DEPLOY_ROLE_ARN"] == ROLE
     assert result["variables"]["TF_STATE_KMS_KEY_ARN"] == KMS
+    assert result["variables"]["WORKFLOW_LOG_KMS_KEY_ARN"] == LOG_KMS
     assert "BILLING_ENABLED" not in gh.variables
     assert gh.variables[("acme/fleetmarshal", "TF_STATE_BUCKET")] == "acme-fleetmarshal-state"
     assert aws.tokens == ["/fleetmarshal/policy-callback-token"]

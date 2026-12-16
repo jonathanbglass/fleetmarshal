@@ -63,6 +63,13 @@ jobs:
       SES_WAIT_FOR_VERIFICATION: ${{ vars.SES_WAIT_FOR_VERIFICATION }}
       ENABLE_WAF: ${{ vars.ENABLE_WAF }}
       WAF_RATE_LIMIT: ${{ vars.WAF_RATE_LIMIT }}
+      LOG_ARCHIVE_ENABLED: ${{ vars.LOG_ARCHIVE_ENABLED }}
+      LOG_ARCHIVE_BUCKET: ${{ vars.LOG_ARCHIVE_BUCKET }}
+      LOG_ARCHIVE_TRANSITION_DAYS: ${{ vars.LOG_ARCHIVE_TRANSITION_DAYS }}
+      LOG_ARCHIVE_EXPIRY_DAYS: ${{ vars.LOG_ARCHIVE_EXPIRY_DAYS }}
+      LOG_ARCHIVE_OBJECT_LOCK: ${{ vars.LOG_ARCHIVE_OBJECT_LOCK }}
+      LOG_ARCHIVE_OBJECT_LOCK_DAYS: ${{ vars.LOG_ARCHIVE_OBJECT_LOCK_DAYS }}
+      WORKFLOW_LOG_KMS_KEY_ARN: ${{ vars.WORKFLOW_LOG_KMS_KEY_ARN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -135,7 +142,15 @@ jobs:
           # shellcheck disable=SC1091
           source infra/scripts/export_tfvars.sh
           python3 -m installer preflight
-          bash infra/scripts/deploy_tofu.sh plan
+          bash infra/scripts/deploy_tofu.sh plan | tee plan.txt
+
+      - name: Save plan output
+        if: always() && steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tofu-plan
+          path: plan.txt
+          if-no-files-found: ignore
 
       - name: OpenTofu apply
         if: steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

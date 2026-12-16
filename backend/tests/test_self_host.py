@@ -89,6 +89,8 @@ def test_bootstrap_template_matches_the_renderer_and_the_spa_copy():
     assert {"Ref": "StateKey"} in prefixes
     assert {"Fn::Sub": "${StateKey}.tflock"} in prefixes
     assert resources["GitHubOidcProvider"]["Properties"]["Url"] == "https://token.actions.githubusercontent.com"
+    assert "WorkflowLogKey" in resources
+    assert resources["WorkflowLogKeyAlias"]["Properties"]["AliasName"] == "alias/fleetmarshal-workflow-logs"
     assert "YOUR_TF_STATE_BUCKET" not in text
     assert "YOUR_ACCOUNT" not in text
     assert "YOUR_GITHUB" not in text
@@ -104,6 +106,19 @@ def test_deploy_policy_keeps_the_shared_statements_and_fits_an_inline_policy():
     assert "DeleteInstallerRole" not in {item["Sid"] for item in without_installer}
     assert "StateKey" in {item["Sid"] for item in without_installer}
     assert resolved_deploy_policy_size() < 10240
+    source = json.loads(POLICY_PATH.read_text())["Statement"]
+    put = next(item for item in source if item["Sid"] == "WorkflowLogPutObject")
+    assert put["Action"] == "s3:PutObject"
+    for item in source:
+        if "fleetmarshal-workflow-logs-" not in json.dumps(item.get("Resource")):
+            continue
+        action = item["Action"]
+        actions = action if isinstance(action, list) else [action]
+        assert "s3:GetObject" not in actions
+        assert "s3:DeleteObject" not in actions
+    key_use = next(item for item in source if item["Sid"] == "WorkflowLogKeyUse")
+    assert "kms:Decrypt" not in key_use["Action"]
+    assert "kms:GenerateDataKey" in key_use["Action"]
 
 
 def test_installer_role_cannot_read_state_objects_or_call_unlisted_actions():

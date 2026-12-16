@@ -25,6 +25,7 @@ ACCOUNT_GITHUB_VARIABLES = (
     "AWS_DEPLOY_ROLE_ARN",
     "TF_STATE_BUCKET",
     "TF_STATE_KMS_KEY_ARN",
+    "WORKFLOW_LOG_KMS_KEY_ARN",
 )
 
 STACK_NAME = "FleetMarshal-AccountBootstrap"
@@ -145,6 +146,7 @@ def plan_bootstrap(
     }
     variables = dict(handoff["variables"])
     variables["TF_STATE_KMS_KEY_ARN"] = "<stack output StateKmsKeyArn>"
+    variables["WORKFLOW_LOG_KMS_KEY_ARN"] = "<stack output WorkflowLogKmsKeyArn>"
     return {
         "stackName": stack_name,
         "region": handoff["variables"]["AWS_REGION"],
@@ -202,7 +204,12 @@ def apply_bootstrap(plan, aws, gh, *, dry_run=False):
         kms_key_arn=outputs["StateKmsKeyArn"],
         state_object_key=outputs.get("StateKey") or plan["parameters"]["StateKey"],
     )
-    account_variables = {name: handoff["variables"][name] for name in names}
+    account_variables = {}
+    for name in names:
+        if name == "WORKFLOW_LOG_KMS_KEY_ARN":
+            account_variables[name] = outputs["WorkflowLogKmsKeyArn"]
+            continue
+        account_variables[name] = handoff["variables"][name]
     for name, value in account_variables.items():
         gh.set_variable(plan["repository"], name, value)
     callback = aws.ensure_callback_token(plan["callbackParameter"])
@@ -315,6 +322,15 @@ def command(argv=None, *, aws_factory=None, gh=None, prompt=None, confirm=None, 
             raise InputError("Cancelled.")
     github = gh if gh is not None else GhCli(run)
     result = apply_bootstrap(planned, aws, github, dry_run=args.dry_run)
+    logs_cfg = config.get("logs") or {}
+    result["workflowLogs"] = {
+        "archiveEnabled": bool(logs_cfg.get("archive_enabled", False)),
+        "note": (
+            "Bootstrap creates the workflow log KMS key and does not create the log bucket. "
+            "OpenTofu creates that bucket on the apply after logs.archive_enabled is true. "
+            "Until the bucket exists, the archive job warns and skips."
+        ),
+    }
     result["config"] = summary(config)
     result["configFile"] = str(config_path) if config_path.is_file() else ""
     sys.stdout.write(json.dumps(result, indent=2) + "\n")

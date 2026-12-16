@@ -31,10 +31,10 @@ tofu init -input=false -reconfigure \
 
 case "${mode}" in
   plan)
-    tofu plan -input=false -lock-timeout=10m
+    tofu plan -input=false -lock-timeout=10m -no-color
     ;;
   apply)
-    tofu apply -input=false -lock-timeout=10m -auto-approve
+    tofu apply -input=false -lock-timeout=10m -auto-approve -no-color
     ;;
   *)
     echo "unknown mode: ${mode}" >&2

@@ -286,7 +286,8 @@ def render_template():
         "Description": (
             "FleetMarshal account bootstrap. Creates a GitHub OIDC deploy role, "
             "a KMS-encrypted OpenTofu state bucket with versioning, access logs, "
-            "and native lock-file lifecycle, and a temporary installer role."
+            "and native lock-file lifecycle, a workflow log KMS key, "
+            "and a temporary installer role."
         ),
         "Parameters": _parameters(),
         "Rules": {
@@ -359,6 +360,38 @@ def render_template():
                 "Properties": {
                     "AliasName": "alias/fleetmarshal-opentofu-state",
                     "TargetKeyId": {"Ref": "StateKey"},
+                },
+            },
+            "WorkflowLogKey": {
+                "Type": "AWS::KMS::Key",
+                "DeletionPolicy": "Retain",
+                "UpdateReplacePolicy": "Retain",
+                "Properties": {
+                    "Description": "FleetMarshal workflow log archive",
+                    "EnableKeyRotation": True,
+                    "KeyPolicy": {
+                        "Version": "2012-10-17",
+                        "Statement": [
+                            {
+                                "Sid": "AccountAdmin",
+                                "Effect": "Allow",
+                                "Principal": {"AWS": {"Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root"}},
+                                "Action": "kms:*",
+                                "Resource": "*",
+                            },
+                        ],
+                    },
+                    "Tags": [
+                        {"Key": "Project", "Value": "fleetmarshal"},
+                        {"Key": "Purpose", "Value": "workflow-logs"},
+                    ],
+                },
+            },
+            "WorkflowLogKeyAlias": {
+                "Type": "AWS::KMS::Alias",
+                "Properties": {
+                    "AliasName": "alias/fleetmarshal-workflow-logs",
+                    "TargetKeyId": {"Ref": "WorkflowLogKey"},
                 },
             },
             "AccessLogsBucket": {
@@ -606,6 +639,10 @@ def render_template():
             "StateKmsKeyArn": {
                 "Description": "Set this as the TF_STATE_KMS_KEY_ARN repository variable.",
                 "Value": {"Fn::GetAtt": ["StateKey", "Arn"]},
+            },
+            "WorkflowLogKmsKeyArn": {
+                "Description": "Set this as the WORKFLOW_LOG_KMS_KEY_ARN repository variable.",
+                "Value": {"Fn::GetAtt": ["WorkflowLogKey", "Arn"]},
             },
             "StateKey": {"Value": {"Ref": "StateKey"}},
             "LockMode": {"Value": "opentofu-s3-lockfile"},

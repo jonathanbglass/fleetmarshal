@@ -19,6 +19,12 @@ def test_committed_config_is_the_self_host_default():
     assert values["ENABLE_WAF"] == "false"
     assert values["ENABLE_SES_DOMAIN"] == "false"
     assert values["LANDING_ZONE_ENABLED"] == "false"
+    assert values["LOG_ARCHIVE_ENABLED"] == "false"
+    assert values["LOG_ARCHIVE_TRANSITION_DAYS"] == "90"
+    assert values["LOG_ARCHIVE_EXPIRY_DAYS"] == "365"
+    assert values["LOG_ARCHIVE_OBJECT_LOCK"] == "false"
+    assert values["LOG_ARCHIVE_OBJECT_LOCK_DAYS"] == "365"
+    assert "LOG_ARCHIVE_BUCKET" not in values
     assert values["AWS_REGION"] == "us-east-1"
     assert "DOMAIN_NAME" not in values
     assert "SES_FROM_EMAIL" not in values
@@ -26,6 +32,7 @@ def test_committed_config_is_the_self_host_default():
     overview = summary(data)
     assert overview["dns"] is False
     assert overview["landingZone"] is False
+    assert overview["logs"] is False
 
 
 def test_parser_keeps_comments_and_nested_values():
@@ -64,14 +71,18 @@ source "{exporter}"
 printf 'billing=%s\\n' "$TF_VAR_enable_billing"
 printf 'region=%s\\n' "$TF_VAR_aws_region"
 printf 'waf=%s\\n' "$TF_VAR_enable_waf"
+printf 'logs=%s\\n' "$TF_VAR_enable_workflow_log_archive"
+printf 'transition=%s\\n' "$TF_VAR_workflow_log_transition_days"
 """
     filled = subprocess.run(["bash", "-c", script], cwd=ROOT, check=True, capture_output=True, text=True)
     assert "billing=false" in filled.stdout
     assert "region=us-east-1" in filled.stdout
     assert "waf=false" in filled.stdout
+    assert "logs=false" in filled.stdout
+    assert "transition=90" in filled.stdout
 
     override = subprocess.run(
-        ["bash", "-c", "export BILLING_ENABLED=true; export AWS_REGION=eu-west-1\n" + script],
+        ["bash", "-c", "export BILLING_ENABLED=true; export AWS_REGION=eu-west-1; export LOG_ARCHIVE_ENABLED=true\n" + script],
         cwd=ROOT,
         check=True,
         capture_output=True,
@@ -79,6 +90,7 @@ printf 'waf=%s\\n' "$TF_VAR_enable_waf"
     )
     assert "billing=true" in override.stdout
     assert "region=eu-west-1" in override.stdout
+    assert "logs=true" in override.stdout
 
 
 def test_workflows_load_the_config_before_credentials_and_tofu():
@@ -86,6 +98,7 @@ def test_workflows_load_the_config_before_credentials_and_tofu():
         ".github/workflows/deploy-backend.yml",
         ".github/workflows/deploy-frontend.yml",
         ".github/workflows/installer-disconnect.yml",
+        ".github/workflows/archive-workflow-logs.yml",
     ):
         text = (ROOT / relative).read_text()
         assert "source infra/scripts/load_fleetmarshal_config.sh" in text

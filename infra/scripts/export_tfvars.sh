@@ -39,6 +39,11 @@ export_if api_hostname "${API_HOSTNAME:-}"
 export_if ses_domain "${SES_DOMAIN:-}"
 export_if ses_mail_from_domain "${SES_MAIL_FROM_DOMAIN:-}"
 export_if waf_rate_limit "${WAF_RATE_LIMIT:-}"
+export_if workflow_log_bucket_name "${LOG_ARCHIVE_BUCKET:-}"
+export_if workflow_log_transition_days "${LOG_ARCHIVE_TRANSITION_DAYS:-}"
+export_if workflow_log_expiration_days "${LOG_ARCHIVE_EXPIRY_DAYS:-}"
+export_if workflow_log_object_lock_days "${LOG_ARCHIVE_OBJECT_LOCK_DAYS:-}"
+export_if workflow_log_kms_key_arn "${WORKFLOW_LOG_KMS_KEY_ARN:-}"
 
 export_bool() {
   local name="$1"
@@ -54,6 +59,8 @@ export_bool enable_ses_domain "${ENABLE_SES_DOMAIN:-}"
 export_bool enable_ses_mail_from "${ENABLE_SES_MAIL_FROM:-}"
 export_bool ses_wait_for_verification "${SES_WAIT_FOR_VERIFICATION:-}"
 export_bool enable_waf "${ENABLE_WAF:-}"
+export_bool enable_workflow_log_archive "${LOG_ARCHIVE_ENABLED:-}"
+export_bool workflow_log_object_lock_enabled "${LOG_ARCHIVE_OBJECT_LOCK:-}"
 
 # fleetmarshal.yaml sets these for a self-hosted copy. A non-empty GitHub
 # variable wins, because load_fleetmarshal_config.sh does not replace one.
