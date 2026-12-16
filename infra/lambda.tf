@@ -5,6 +5,7 @@ locals {
     var.cloudauditor_account_id != "" ? { CLOUDAUDITOR_ACCOUNT_ID = var.cloudauditor_account_id } : {},
     var.enable_billing && var.stripe_price_id != "" ? { STRIPE_PRICE_ID = var.stripe_price_id } : {},
     var.platform_admin_emails != "" ? { PLATFORM_ADMIN_EMAILS = var.platform_admin_emails } : {},
+    var.demo_admin_emails != "" ? { DEMO_ADMIN_EMAILS = var.demo_admin_emails } : {},
     var.security_contact_email != "" ? { FLEETMARSHAL_SECURITY_CONTACT_EMAIL = var.security_contact_email } : {},
     var.security_contact_name != "" ? { FLEETMARSHAL_SECURITY_CONTACT_NAME = var.security_contact_name } : {},
   )

@@ -112,6 +112,12 @@ variable "platform_admin_emails" {
   description = "Comma-separated PLATFORM_ADMIN_EMAILS. Empty omits the variable."
 }
 
+variable "demo_admin_emails" {
+  type        = string
+  default     = ""
+  description = "Comma-separated DEMO_ADMIN_EMAILS allowed to set isDemo. Empty means nobody."
+}
+
 variable "security_contact_email" {
   type        = string
   default     = ""

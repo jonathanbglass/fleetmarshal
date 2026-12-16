@@ -248,10 +248,11 @@ class TestScheduledRevert:
 
 class TestIsDemoGate:
 
-    def test_isdemo_allowed_for_demo_email(self, aws_mock):
-        """support@example.com should be able to set isDemo."""
+    def test_isdemo_allowed_for_configured_email(self, aws_mock, monkeypatch):
+        """An address in DEMO_ADMIN_EMAILS can set isDemo."""
         from connections import update
 
+        monkeypatch.setenv('DEMO_ADMIN_EMAILS', 'Support@example.com, other@example.com')
         _seed_demo_env(aws_mock)
 
         event = {
@@ -289,4 +290,23 @@ class TestIsDemoGate:
         resp = update(event, None)
 
         assert resp['statusCode'] == 403
-        assert 'demo account' in json.loads(resp['body'])['error']
+        assert 'demo admin' in json.loads(resp['body'])['error']
+
+    def test_isdemo_blocked_when_allow_list_is_empty(self, aws_mock, monkeypatch):
+        """The old hardcoded support address is not special when the list is empty."""
+        from connections import update
+
+        monkeypatch.delenv('DEMO_ADMIN_EMAILS', raising=False)
+        _seed_demo_env(aws_mock)
+
+        event = {
+            'pathParameters': {'id': 'conn-1'},
+            'body': json.dumps({'name': 'Test', 'isDemo': True}),
+            'requestContext': {
+                'authorizer': {
+                    'claims': {'email': 'support@example.com'}
+                }
+            }
+        }
+        resp = update(event, None)
+        assert resp['statusCode'] == 403

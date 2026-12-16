@@ -12,6 +12,7 @@ app_url        = "https://app.example.com"
 
 stripe_price_id         = "price_example"
 platform_admin_emails   = "admin@example.com"
+# demo_admin_emails     = "demo-admin@example.com"
 policies_repo           = "owner/fleetmarshal-policies"
 # github_app_id         = ""
 # GitHub App private key parameter defaults to /fleetmarshal/github-app-private-key.

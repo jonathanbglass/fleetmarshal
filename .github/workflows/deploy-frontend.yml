@@ -39,6 +39,9 @@ jobs:
       APP_URL: ${{ vars.APP_URL }}
       STRIPE_PRICE_ID: ${{ vars.STRIPE_PRICE_ID }}
       PLATFORM_ADMIN_EMAILS: ${{ vars.PLATFORM_ADMIN_EMAILS }}
+      DEMO_ADMIN_EMAILS: ${{ vars.DEMO_ADMIN_EMAILS }}
+      VITE_FLEETMARSHAL_ACCOUNT_ID: ${{ vars.VITE_FLEETMARSHAL_ACCOUNT_ID }}
+      VITE_MGMT_ROLE_TEMPLATE_URL: ${{ vars.VITE_MGMT_ROLE_TEMPLATE_URL }}
       CLOUDAUDITOR_ACCOUNT_ID: ${{ vars.CLOUDAUDITOR_ACCOUNT_ID }}
       POLICIES_REPO: ${{ vars.POLICIES_REPO }}
       SECURITY_CONTACT_EMAIL: ${{ vars.SECURITY_CONTACT_EMAIL }}
@@ -145,6 +148,22 @@ jobs:
         working-directory: infra
         run: |
           set -euo pipefail
+          ACCOUNT_ID="${VITE_FLEETMARSHAL_ACCOUNT_ID:-}"
+          if [ -z "${ACCOUNT_ID}" ]; then
+            ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
+          fi
+          TEMPLATE_URL="${VITE_MGMT_ROLE_TEMPLATE_URL:-}"
+          if [ -z "${TEMPLATE_URL}" ]; then
+            FRONTEND_URL="$(tofu output -raw frontend_url)"
+            if [ -n "${FRONTEND_URL}" ]; then
+              TEMPLATE_URL="${FRONTEND_URL%/}/cf/fleetmarshal-mgmt-role.yaml"
+            elif [ -n "${APP_URL:-}" ]; then
+              TEMPLATE_URL="${APP_URL%/}/cf/fleetmarshal-mgmt-role.yaml"
+            else
+              DOMAIN="$(tofu output -raw cloudfront_domain_name)"
+              TEMPLATE_URL="https://${DOMAIN}/cf/fleetmarshal-mgmt-role.yaml"
+            fi
+          fi
           {
             echo "VITE_USER_POOL_ID=$(tofu output -raw user_pool_id)"
             echo "VITE_USER_POOL_CLIENT_ID=$(tofu output -raw user_pool_client_id)"
@@ -152,6 +171,9 @@ jobs:
             echo "VITE_COGNITO_DOMAIN=$(tofu output -raw cognito_domain)"
             echo "FRONTEND_BUCKET=$(tofu output -raw frontend_bucket_name)"
             echo "CLOUDFRONT_DISTRIBUTION_ID=$(tofu output -raw cloudfront_distribution_id)"
+            echo "VITE_FLEETMARSHAL_ACCOUNT_ID=${ACCOUNT_ID}"
+            echo "VITE_MGMT_ROLE_TEMPLATE_URL=${TEMPLATE_URL}"
+            echo "VITE_DEMO_ADMIN_EMAILS=${DEMO_ADMIN_EMAILS:-}"
           } >> "${GITHUB_ENV}"
 
       - name: Install dependencies

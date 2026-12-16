@@ -1,5 +1,10 @@
+# Deprecated sample. FleetMarshal does not assume FleetMarshal-SecurityAudit.
+# Management accounts use infrastructure/fleetmarshal-mgmt-role.yaml, which
+# creates FleetMarshalRole and requires sts:ExternalId.
+# Member accounts use infrastructure/fleetmarshal-member-role.yaml, which
+# creates FleetMarshal-SecurityRemediation.
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Cross-account role for FleetMarshal security audits.
+Description: Deprecated sample. Use fleetmarshal-mgmt-role.yaml and fleetmarshal-member-role.yaml.
 
 Parameters:
   DeploymentAccountId:
@@ -12,7 +17,7 @@ Resources:
   FleetMarshalRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: FleetMarshal-SecurityAudit
+      RoleName: FleetMarshal-SecurityRemediation
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:

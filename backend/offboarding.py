@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 import boto3
 from boto3.dynamodb.conditions import Key, Attr
+from common.billing_flag import billing_enabled
 from common.utils import get_user_tenant
 from common.encoders import decimal_default
 
@@ -47,7 +48,22 @@ def check_trial_expirations(event, context):
     Nightly cron handler. Two passes:
     1. Expire trials: free_trial tenants past trialEndsAt → set disabled + email
     2. Purge data: disabled tenants past grace period → delete all data + email
+
+    Self-hosted installs set BILLING_ENABLED=false. Those tenants are not
+    trials, so this job does not disable or purge them.
     """
+    if not billing_enabled():
+        print("[OFFBOARDING] Billing is off. Skipping trial expiration and purge.")
+        return {
+            'statusCode': 200,
+            'body': json.dumps({
+                'expired': 0,
+                'purged': 0,
+                'skipped': True,
+                'reason': 'billing_disabled',
+            })
+        }
+
     now = int(time.time())
     tenants_table = dynamodb.Table(TENANTS_TABLE)
 

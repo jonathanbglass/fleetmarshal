@@ -31,7 +31,7 @@ To ensure FleetMarshal can scan and remediate issues in all current and future a
 8.  **Review** and **Submit**.
 
 ## Verification
-- Once the StackSet operation completes (Status: SUCCEEDED), every account in your Organization will have the `FleetMarshal-SecurityAudit` role.
+- Once the StackSet operation completes (Status: SUCCEEDED), every account in your Organization will have the `FleetMarshal-SecurityRemediation` role. That is the role FleetMarshal assumes in member accounts.
 - Newly created accounts will automatically receive this role within minutes of creation.
 
 

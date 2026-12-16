@@ -192,8 +192,8 @@
     "timeout": 900,
     "memory": 1024,
     "schedule": {
-      "expression": "cron(0 5 * * ? *)",
-      "description": "Nightly demo environment reset (midnight EST)"
+      "expression": "cron(30 5 * * ? *)",
+      "description": "Nightly demo environment reset, 30 minutes after scheduled revert"
     }
   },
   "createCheckoutSession": {

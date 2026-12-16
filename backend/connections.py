@@ -5,8 +5,9 @@ import json
 import uuid
 import time
 from common.access_mode import parse_access_mode, read_only_http_response
+from common.demo_admin import can_set_demo_flag
 from common.utils import get_user_tenant
-from common.aws_lib import assume_role
+from common.aws_lib import assume_role, standalone_account
 from common.audit import log_action as _log_audit
 from boto3.dynamodb.conditions import Key
 from common.encoders import decimal_default
@@ -209,10 +210,21 @@ def _validate_connection(role_arn, external_id):
     """
     Validates a connection by assuming the IAM role and calling DescribeOrganization.
     Returns (org_id, is_control_tower) on success, raises on failure.
+
+    An account that is not in an organization still connects. Its org id is
+    standalone-<account id> and scans treat that account as the only target.
+    AccessDenied and other errors still fail the connection.
     """
     session = assume_role(role_arn, external_id)
     org_client = session.client('organizations')
-    org_resp = org_client.describe_organization()
+    try:
+        org_resp = org_client.describe_organization()
+    except ClientError as exc:
+        code = exc.response.get('Error', {}).get('Code', '')
+        if code != 'AWSOrganizationsNotInUseException':
+            raise
+        account = standalone_account(session)
+        return f"standalone-{account['Id']}", False
     org_id = org_resp['Organization']['Id']
 
     # Detect Control Tower by probing for the AWSControlTowerExecution role
@@ -481,15 +493,16 @@ def update(event, context):
             update_expr_parts.append("accessMode = :accessMode")
             expr_values[":accessMode"] = access_mode
 
-        # --- isDemo flag (restricted to demo tenant) ---
-        DEMO_EMAIL = 'support@example.com'
+        # isDemo is a hosted-demo switch. DEMO_ADMIN_EMAILS lists who may set it.
         if 'isDemo' in body:
             user_email = user.get('email', '')
-            if user_email != DEMO_EMAIL:
+            if not can_set_demo_flag(user_email):
                 return {
                     "statusCode": 403,
                     "headers": CORS_HEADERS,
-                    "body": json.dumps({"error": "Only the demo account can set the isDemo flag"})
+                    "body": json.dumps({
+                        "error": "Only a configured demo admin can set the isDemo flag"
+                    })
                 }
             update_expr_parts.append("isDemo = :demo")
             expr_values[":demo"] = bool(body['isDemo'])

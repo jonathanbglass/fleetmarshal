@@ -8,6 +8,7 @@ import { ProfileContext } from '../App';
 import MgmtRoleDeploy from '../components/MgmtRoleDeploy';
 import MemberStackSetGuide from '../components/MemberStackSetGuide';
 import { accountIdFromRoleArn, isAwsAccountId } from '../onboarding/mba';
+import { canSetDemoFlag } from '../demoAdmin';
 
 function shortenArn(arn) {
     if (!arn) return '—';
@@ -282,7 +283,7 @@ const Connections = () => {
         setIsEditing(true);
         try {
             const payload = { name: editName, roleArn: editRoleArn };
-            if (userEmail === 'support@example.com') {
+            if (canSetDemoFlag(userEmail)) {
                 payload.isDemo = editIsDemo;
             }
             await client.put(`/connections/${id}`, payload);
@@ -371,7 +372,7 @@ const Connections = () => {
                                                             />
                                                         </div>
                                                         <div className="flex flex-wrap items-center gap-3">
-                                                            {userEmail === 'support@example.com' && (
+                                                            {canSetDemoFlag(userEmail) && (
                                                                 <label className="flex items-center gap-1 text-xs text-amber-700">
                                                                     <input
                                                                         type="checkbox"
