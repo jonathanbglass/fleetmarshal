@@ -1,0 +1,67 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2006-03-01",
+    "endpointPrefix": "s3",
+    "serviceId": "S3",
+    "uid": "s3-2006-03-01"
+  },
+  "operations": {
+    "ListBuckets": {
+      "name": "ListBuckets",
+      "documentation": "Returns the list of buckets.",
+      "input": {"shape": "ListBucketsRequest"}
+    },
+    "PutBucketLogging": {
+      "name": "PutBucketLogging",
+      "documentation": "Sets the logging parameters for a bucket.",
+      "input": {"shape": "PutBucketLoggingRequest"}
+    },
+    "DeletePublicAccessBlock": {
+      "name": "DeletePublicAccessBlock",
+      "documentation": "This operation is deprecated.",
+      "deprecated": true,
+      "input": {"shape": "DeletePublicAccessBlockRequest"}
+    },
+    "GetBucketWebsite": {
+      "name": "GetBucketWebsite",
+      "documentation": "This operation is deprecated.",
+      "deprecated": true,
+      "input": {"shape": "GetBucketWebsiteRequest"}
+    },
+    "PutBucketEncryption": {
+      "name": "PutBucketEncryption",
+      "documentation": "Sets default encryption for a bucket.",
+      "input": {"shape": "PutBucketEncryptionRequest"}
+    }
+  },
+  "shapes": {
+    "ListBucketsRequest": {
+      "type": "structure",
+      "members": {"MaxResults": {"shape": "MaxResults"}}
+    },
+    "PutBucketLoggingRequest": {
+      "type": "structure",
+      "members": {
+        "Bucket": {"shape": "BucketName"},
+        "KmsKeyId": {"shape": "KmsKeyId"}
+      }
+    },
+    "DeletePublicAccessBlockRequest": {
+      "type": "structure",
+      "members": {"Bucket": {"shape": "BucketName"}}
+    },
+    "GetBucketWebsiteRequest": {
+      "type": "structure",
+      "members": {"Bucket": {"shape": "BucketName"}}
+    },
+    "PutBucketEncryptionRequest": {
+      "type": "structure",
+      "members": {"ServerSideEncryption": {"shape": "ServerSideEncryption"}}
+    },
+    "BucketName": {"type": "string"},
+    "MaxResults": {"type": "integer"},
+    "KmsKeyId": {"type": "string"},
+    "ServerSideEncryption": {"type": "string"}
+  }
+}

@@ -378,6 +378,7 @@ Applying a cart in the UI commits `terraform.tfvars` and opens the policies pipe
 cd backend && python3 -m pytest tests/
 cd frontend && npm test
 cd frontend && npm run build
+cd tools/aws-change-tracker && python3 -m pytest tests/
 ```
 
 Scope pytest to `tests/`. A bare `pytest` from `backend/` can collect files that are not the suite.
@@ -391,6 +392,7 @@ infra/                   OpenTofu stack for the API, data, and SPA
 installer/               Account bootstrap, repo handoff, and disconnect
 infrastructure/          IAM templates, legacy CloudFront files, OIDC Terraform
 tools/orgadopt/          CLI for organization-to-organization account moves
+tools/aws-change-tracker/ Maintainer-only AWS change digest. Self-hosted deploys leave it unused.
 docs/                    IAM, tenancy, adoption, and remediation notes
 ```
 

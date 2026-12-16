@@ -62,3 +62,4 @@ backend/terraform_repos.json
 orgadopt-plan.json
 orgadopt-plan-report.md
 orgadopt-plan-report.json
+aws-change-tracker-out/

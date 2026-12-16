@@ -1,0 +1,19 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "apiVersion": "2020-01-01",
+    "endpointPrefix": "widgets",
+    "serviceId": "Widgets",
+    "uid": "widgets-2020-01-01"
+  },
+  "operations": {
+    "ListWidgets": {
+      "name": "ListWidgets",
+      "documentation": "Lists widgets.",
+      "input": {"shape": "ListWidgetsRequest"}
+    }
+  },
+  "shapes": {
+    "ListWidgetsRequest": {"type": "structure", "members": {}}
+  }
+}

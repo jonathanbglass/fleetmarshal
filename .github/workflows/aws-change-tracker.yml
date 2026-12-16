@@ -1,0 +1,145 @@
+name: AWS change tracker
+
+# Maintainer tooling. This workflow is not part of the self-hosted deploy.
+# It does not apply infra/ or read fleetmarshal.yaml.
+
+on:
+  schedule:
+    - cron: "17 13 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Write the digest as an artifact and skip filing an issue
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  issues: write
+  actions: write
+  id-token: write
+
+concurrency:
+  group: aws-change-tracker
+  cancel-in-progress: false
+
+jobs:
+  track:
+    name: AWS change tracker
+    runs-on: ubuntu-latest
+    env:
+      TRACKER_REGION: ${{ vars.AWS_CHANGE_TRACKER_REGION || vars.AWS_REGION || 'us-east-1' }}
+      AWS_CHANGE_TRACKER_PASS1_MODEL: ${{ vars.AWS_CHANGE_TRACKER_PASS1_MODEL || 'grok-4.20-0309-non-reasoning' }}
+      AWS_CHANGE_TRACKER_PASS2_MODEL: ${{ vars.AWS_CHANGE_TRACKER_PASS2_MODEL || 'grok-4.20-0309-non-reasoning' }}
+      AWS_CHANGE_TRACKER_SECRET_ID: ${{ vars.AWS_CHANGE_TRACKER_SECRET_ID || 'fleetmarshal/aws-change-tracker-xai' }}
+      AWS_CHANGE_TRACKER_MAX_ITEMS: ${{ vars.AWS_CHANGE_TRACKER_MAX_ITEMS || '25' }}
+      AWS_CHANGE_TRACKER_PASS1_MAX_TOKENS: ${{ vars.AWS_CHANGE_TRACKER_PASS1_MAX_TOKENS || '1024' }}
+      AWS_CHANGE_TRACKER_PASS2_MAX_TOKENS: ${{ vars.AWS_CHANGE_TRACKER_PASS2_MAX_TOKENS || '2048' }}
+      AWS_CHANGE_TRACKER_LOOKBACK_DAYS: ${{ vars.AWS_CHANGE_TRACKER_LOOKBACK_DAYS || '14' }}
+    steps:
+      - name: Gate scheduled runs
+        id: gate
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ vars.AWS_CHANGE_TRACKER_ENABLED }}" != "true" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Scheduled run skipped. Set repository variable AWS_CHANGE_TRACKER_ENABLED to true." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Choose dry-run
+        id: mode
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          dry="true"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.dry_run }}" = "false" ]; then
+              dry="false"
+            fi
+          elif [ "${{ vars.AWS_CHANGE_TRACKER_DRY_RUN }}" = "false" ]; then
+            dry="false"
+          fi
+          echo "dry_run=$dry" >> "$GITHUB_OUTPUT"
+          echo "Dry-run: $dry" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check out the repository
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Require the tracker role
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          if [ -z "${{ vars.AWS_CHANGE_TRACKER_ROLE_ARN }}" ]; then
+            echo "::error::Set repository variable AWS_CHANGE_TRACKER_ROLE_ARN to the change tracker role."
+            exit 1
+          fi
+
+      - name: Assume the tracker role
+        if: steps.gate.outputs.enabled == 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_CHANGE_TRACKER_ROLE_ARN }}
+          aws-region: ${{ env.TRACKER_REGION }}
+          role-session-name: fleetmarshal-aws-change-tracker
+
+      - name: Read the xAI API key
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          AWS_PAGER: ""
+        run: |
+          set -euo pipefail
+          key="$(aws secretsmanager get-secret-value \
+            --secret-id "$AWS_CHANGE_TRACKER_SECRET_ID" \
+            --query SecretString \
+            --output text)"
+          key="${key//$'\r'/}"
+          if [ -z "$key" ] || [ "$key" = "None" ]; then
+            echo "::error::The xAI API key secret is empty."
+            exit 1
+          fi
+          echo "::add-mask::$key"
+          {
+            echo "XAI_API_KEY<<FMCT_XAI_KEY"
+            printf '%s\n' "$key"
+            echo "FMCT_XAI_KEY"
+          } >> "$GITHUB_ENV"
+
+      - name: Run the tracker
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: tools/aws-change-tracker
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ steps.mode.outputs.dry_run }}
+        run: |
+          python -m aws_change_tracker \
+            --repo-root "${GITHUB_WORKSPACE}" \
+            --output-dir "${GITHUB_WORKSPACE}/aws-change-tracker-out" \
+            --dry-run "${DRY_RUN}"
+
+      - name: Publish the job summary
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          if [ -f aws-change-tracker-out/digest.md ]; then
+            cat aws-change-tracker-out/digest.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f aws-change-tracker-out/cost.txt ]; then
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            cat aws-change-tracker-out/cost.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the digest artifact
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aws-change-tracker-digest
+          path: aws-change-tracker-out/
+          retention-days: 30

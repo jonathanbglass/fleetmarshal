@@ -104,3 +104,33 @@ jobs:
         run: |
           tofu init -backend=false -input=false
           tofu validate
+
+  test-aws-change-tracker:
+    name: AWS change tracker tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Unit tests
+        working-directory: tools/aws-change-tracker
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest
+          python -m pytest tests/
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version_file: infra/.opentofu-version
+
+      - name: tofu fmt and validate tracker role
+        working-directory: tools/aws-change-tracker/infra
+        run: |
+          tofu fmt -check -recursive
+          tofu init -backend=false -input=false
+          tofu validate
