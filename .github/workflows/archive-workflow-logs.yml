@@ -1,0 +1,77 @@
+name: Archive workflow logs
+
+# Runs after Deploy Backend or Deploy Frontend finishes, including failed runs.
+# An in-job step cannot download that job's finished logs. This follow-up can.
+# The OIDC subject is the default branch, which the deploy role trust allows for main.
+on:
+  workflow_run:
+    workflows:
+      - Deploy Backend
+      - Deploy Frontend
+    types:
+      - completed
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Skip when archiving is disabled or the role is unset
+        id: gate
+        env:
+          LOG_ARCHIVE_ENABLED: ${{ vars.LOG_ARCHIVE_ENABLED }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source infra/scripts/load_fleetmarshal_config.sh
+          if [ "${LOG_ARCHIVE_ENABLED}" != "true" ]; then
+            echo "Log archiving is disabled. Skipping."
+            echo "skip=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          if [ -z "${AWS_DEPLOY_ROLE_ARN}" ]; then
+            echo "::warning::LOG_ARCHIVE_ENABLED is true but AWS_DEPLOY_ROLE_ARN is unset. Skipping log archive."
+            echo "skip=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "skip=false" >> "${GITHUB_OUTPUT}"
+          echo "aws_region=${AWS_REGION:-us-east-1}" >> "${GITHUB_OUTPUT}"
+
+      - name: Configure AWS credentials
+        if: steps.gate.outputs.skip != 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ steps.gate.outputs.aws_region }}
+          role-session-name: fleetmarshal-log-archive-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+
+      - name: Archive logs
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          LOG_ARCHIVE_ENABLED: ${{ vars.LOG_ARCHIVE_ENABLED }}
+          LOG_ARCHIVE_BUCKET: ${{ vars.LOG_ARCHIVE_BUCKET }}
+          WORKFLOW_LOG_KMS_KEY_ARN: ${{ vars.WORKFLOW_LOG_KMS_KEY_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ARCHIVE_REPO: ${{ github.repository }}
+          ARCHIVE_WORKFLOW_PATH: ${{ github.event.workflow_run.path }}
+          ARCHIVE_RUN_ID: ${{ github.event.workflow_run.id }}
+          ARCHIVE_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          ARCHIVE_SHA: ${{ github.event.workflow_run.head_sha }}
+          ARCHIVE_ACTOR: ${{ github.event.workflow_run.actor.login }}
+          ARCHIVE_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          ARCHIVE_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+          ARCHIVE_UPDATED_AT: ${{ github.event.workflow_run.updated_at }}
+          ARCHIVE_STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source infra/scripts/load_fleetmarshal_config.sh
+          bash infra/scripts/archive_workflow_logs.sh

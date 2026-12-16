@@ -67,6 +67,16 @@ output "cloudfront_web_acl_arn" {
   value       = var.enable_waf ? aws_wafv2_web_acl.cloudfront[0].arn : ""
 }
 
+output "workflow_log_bucket_name" {
+  description = "Workflow log bucket. Empty when enable_workflow_log_archive is false."
+  value       = join("", aws_s3_bucket.workflow_logs[*].bucket)
+}
+
+output "workflow_log_kms_key_id" {
+  description = "KMS key id or alias used for workflow log objects. Empty when archiving is off."
+  value       = var.enable_workflow_log_archive ? local.workflow_log_kms_key_id : ""
+}
+
 output "api_web_acl_arn" {
   description = "REGIONAL web ACL on the API stage. Empty when enable_waf is false."
   value       = var.enable_waf ? aws_wafv2_web_acl.api[0].arn : ""

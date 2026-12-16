@@ -32,24 +32,44 @@ def _tools():
 
 
 class FakeAws:
-    def __init__(self, *, bucket_region="us-east-1", ses_status="Success", production=False, zone=True, ses_error=""):
+    def __init__(
+        self,
+        *,
+        bucket_region="us-east-1",
+        ses_status="Success",
+        production=False,
+        zone=True,
+        ses_error="",
+        log_key_missing=False,
+        log_bucket_missing=False,
+    ):
         self.sts = self
         self.s3 = self
         self.ssm = self
         self.route53 = self
         self.ses = self
         self.sesv2 = self
+        self.kms = self
         self.bucket_region = bucket_region
         self.ses_status = ses_status
         self.production = production
         self.zone = zone
         self.ses_error = ses_error
+        self.log_key_missing = log_key_missing
+        self.log_bucket_missing = log_bucket_missing
 
     def get_caller_identity(self):
         return {"Account": "123456789012", "Arn": "arn:aws:iam::123456789012:role/admin"}
 
+    def describe_key(self, KeyId):
+        if self.log_key_missing or KeyId != "alias/fleetmarshal-workflow-logs":
+            raise ClientError({"Error": {"Code": "NotFoundException", "Message": "no"}}, "DescribeKey")
+        return {"KeyMetadata": {"KeyId": "workflow-log-key"}}
+
     def get_bucket_location(self, Bucket):
-        if Bucket == "missing-bucket":
+        if Bucket == "missing-bucket" or (
+            self.log_bucket_missing and str(Bucket).startswith("fleetmarshal-workflow-logs-")
+        ):
             raise ClientError({"Error": {"Code": "NoSuchBucket", "Message": "no"}}, "GetBucketLocation")
         constraint = None if self.bucket_region == "us-east-1" else self.bucket_region
         return {"LocationConstraint": constraint}
@@ -114,7 +134,49 @@ def test_preflight_passes_for_the_self_host_defaults():
     assert named["ses"]["status"] == "skip"
     assert named["billing"]["status"] == "ok"
     assert named["opentofu"]["status"] == "ok"
+    assert named["workflow-logs"]["status"] == "skip"
     assert all(item["status"] != "fail" for item in checks)
+
+
+def test_preflight_missing_log_bucket_warns_when_archiving_is_on():
+    checks = run_preflight(
+        _config(logs={"archive_enabled": True, "transition_days": 90, "expiry_days": 365}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(log_bucket_missing=True),
+    )
+    item = _by_name(checks)["workflow-logs"]
+    assert item["status"] == "warn"
+    assert "fleetmarshal-workflow-logs-123456789012" in item["message"]
+    assert "does not exist yet" in item["message"]
+    assert all(check["status"] != "fail" for check in checks)
+
+
+def test_preflight_log_archive_override_wins_over_yaml():
+    checks = run_preflight(
+        _config(),
+        env={
+            "AWS_REGION": "us-east-1",
+            "TF_STATE_BUCKET": "acme-fleetmarshal-state",
+            "LOG_ARCHIVE_ENABLED": "true",
+        },
+        run=_tools(),
+        aws=FakeAws(log_bucket_missing=True),
+    )
+    assert _by_name(checks)["workflow-logs"]["status"] == "warn"
+
+
+def test_preflight_missing_log_key_points_at_bootstrap():
+    checks = run_preflight(
+        _config(logs={"archive_enabled": True}),
+        env={"AWS_REGION": "us-east-1", "TF_STATE_BUCKET": "acme-fleetmarshal-state"},
+        run=_tools(),
+        aws=FakeAws(log_key_missing=True),
+    )
+    item = _by_name(checks)["workflow-logs"]
+    assert item["status"] == "fail"
+    assert "bootstrap.sh" in item["message"]
+    assert "kms:Decrypt" in item["message"]
 
 
 def test_preflight_region_mismatch_says_which_values_differ():

@@ -31,7 +31,7 @@ Check out your repository. `aws` should be a principal that can create CloudForm
 bash scripts/bootstrap.sh --yes
 ```
 
-That creates the state bucket, the S3 lock file lifecycle, the GitHub OIDC deploy role, and the deploy policy. It sets three Actions variables: `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, and `TF_STATE_KMS_KEY_ARN`. Region, billing, DNS, SES, WAF, and the landing zone come from [`fleetmarshal.yaml`](fleetmarshal.yaml). Leave those features off for this first run. `--dry-run` prints the plan and does not write.
+That creates the state bucket, the S3 lock file lifecycle, the workflow log KMS key, the GitHub OIDC deploy role, and the deploy policy. It sets four Actions variables: `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, `TF_STATE_KMS_KEY_ARN`, and `WORKFLOW_LOG_KMS_KEY_ARN`. Region, billing, DNS, SES, WAF, the landing zone, and log archiving come from [`fleetmarshal.yaml`](fleetmarshal.yaml). Leave those features off for this first run. Log archiving stays off until you turn it on after this bootstrap. `--dry-run` prints the plan and does not write. Bootstrap does not create the log bucket, and it does not fail when that bucket is missing.
 
 `bash scripts/preflight.sh` checks credentials, the region, `fleetmarshal.yaml`, the state bucket, the callback parameter, DNS, SES, and the tool versions. Each failure says what to change. A missing Route 53 zone is a warning when `dns.domain_name` is set and `dns.zone_id` is empty, because apply creates that zone. Preflight fails when `dns.zone_id` is set and that zone does not exist. With `ses.enabled` true, an identity that is not created or not verified yet, and an account still in the SES sandbox, are warnings so the first apply can create the identity. Preflight still fails when the SES domain is missing or SES cannot be queried. Warnings do not stop apply. The deploy workflows run the same check before apply.
 
@@ -134,9 +134,11 @@ You also need:
 
 ## Configuration
 
-Self-host defaults live in [`fleetmarshal.yaml`](fleetmarshal.yaml): billing off, one region (`us-east-1`), and DNS, SES, WAF, and the landing zone off. The deploy workflows load that file. A non-empty GitHub Actions variable overrides the matching setting. Set `BILLING_ENABLED=true` or `ENABLE_GOOGLE_IDP=true` on the repository when this copy should keep those features on. The landing-zone toggle does not apply `infrastructure/landing-zone`; that module stays a separate run.
+Self-host defaults live in [`fleetmarshal.yaml`](fleetmarshal.yaml): billing off, one region (`us-east-1`), and DNS, SES, WAF, the landing zone, and workflow log archiving off. The deploy workflows load that file. A non-empty GitHub Actions variable overrides the matching setting. Set `BILLING_ENABLED=true` or `ENABLE_GOOGLE_IDP=true` on the repository when this copy should keep those features on. The landing-zone toggle does not apply `infrastructure/landing-zone`; that module stays a separate run.
 
-Bootstrap still has to set `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, and `TF_STATE_KMS_KEY_ARN`. Those are account-specific and are not in the file.
+`logs.archive_enabled` is false so the first apply does not try to create the log bucket before bootstrap has added the deploy role permissions. After `bash scripts/bootstrap.sh --yes`, set `logs.archive_enabled` to true (or set the repository variable `LOG_ARCHIVE_ENABLED` to `true`) and apply. OpenTofu then creates `fleetmarshal-workflow-logs-<account id>`, encrypted with the bootstrap key `alias/fleetmarshal-workflow-logs`, versioned, private, and TLS-only. Current objects move to Glacier after `logs.transition_days` (90) and expire after `logs.expiry_days` (365). `logs.object_lock` stays false. Turning it on keeps objects for `logs.object_lock_days` under governance retention, and that bucket setting cannot be turned off later. `bash scripts/preflight.sh` warns, and does not fail, when archiving is on and the bucket is not there yet. The archive job does the same. Leave `logs.archive_enabled` true after the bucket exists. Turning it off drops the bucket from the OpenTofu configuration. A bucket that already holds objects is not deleted, and that apply fails until you turn archiving back on.
+
+Bootstrap still has to set `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, `TF_STATE_KMS_KEY_ARN`, and `WORKFLOW_LOG_KMS_KEY_ARN`. Those are account-specific and are not in the file.
 
 Set these before you deploy. Placeholders below are not real accounts.
 
@@ -184,7 +186,7 @@ Stripe keys, the Google OAuth client, and the policy callback token are not in t
 
 ### GitHub Actions (OIDC)
 
-`.github/workflows/deploy-backend.yml` and `.github/workflows/deploy-frontend.yml` assume an IAM role with `aws-actions/configure-aws-credentials` (`role-to-assume`) and run OpenTofu. Each job sets `permissions: id-token: write`, `contents: read`, and `actions: write`. Pull requests plan. A push to `main` applies. The frontend workflow reads OpenTofu outputs, then syncs the SPA and invalidates CloudFront.
+`.github/workflows/deploy-backend.yml` and `.github/workflows/deploy-frontend.yml` assume an IAM role with `aws-actions/configure-aws-credentials` (`role-to-assume`) and run OpenTofu. Each job sets `permissions: id-token: write`, `contents: read`, and `actions: write`. Pull requests plan. A push to `main` applies. The frontend workflow reads OpenTofu outputs, then syncs the SPA and invalidates CloudFront. When `logs.archive_enabled` is true, `.github/workflows/archive-workflow-logs.yml` runs after either deploy workflow completes, including a failed run, and uploads that run's logs. An in-job step cannot download the finished log of the job it is still in, so the follow-up workflow is what captures failures.
 
 A new clone has no Actions variables and no secrets. Both deploy workflows then print that `AWS_DEPLOY_ROLE_ARN` or `TF_STATE_BUCKET` is unset, skip every AWS and OpenTofu step, and the job succeeds. They do not deploy. Set those two variables only after the deploy role and the state bucket exist. `ci.yml` runs tests and `tofu validate` and does not need AWS. `.github/workflows/installer-disconnect.yml` is `workflow_dispatch` only. If you run it while `AWS_DEPLOY_ROLE_ARN` is unset, it stops before calling AWS.
 
@@ -211,6 +213,13 @@ The frontend workflow passes `VITE_FLEETMARSHAL_ACCOUNT_ID` and `VITE_MGMT_ROLE_
 | `SES_WAIT_FOR_VERIFICATION` | No | `true` makes apply wait until SES verifies the domain. Use only when the zone is already delegated. |
 | `ENABLE_WAF` | No | `true` attaches the CloudFront web ACL and the regional API web ACL. Default `false`. |
 | `WAF_RATE_LIMIT` | No | Requests from one IP in five minutes. Default `2000`. |
+| `LOG_ARCHIVE_ENABLED` | No | `true` archives deploy, plan, preflight, and smoke logs. Default `false` from `fleetmarshal.yaml`. A non-empty value overrides the file. |
+| `LOG_ARCHIVE_BUCKET` | No | Log bucket name. Empty uses `fleetmarshal-workflow-logs-<account id>`. A custom name must start with `fleetmarshal-workflow-logs-`. |
+| `LOG_ARCHIVE_TRANSITION_DAYS` | No | Days before objects move to Glacier. Default `90`. |
+| `LOG_ARCHIVE_EXPIRY_DAYS` | No | Days before objects expire. Default `365`. Must be greater than the transition. |
+| `LOG_ARCHIVE_OBJECT_LOCK` | No | `true` enables governance Object Lock. Default `false`. |
+| `LOG_ARCHIVE_OBJECT_LOCK_DAYS` | No | Governance retention when object lock is on. Default `365`. |
+| `WORKFLOW_LOG_KMS_KEY_ARN` | For archive uploads | Log key from bootstrap. Empty uses `alias/fleetmarshal-workflow-logs`. |
 
 Delete `SERVERLESS_ACCESS_KEY` if it is still a repository secret. OpenTofu does not read it.
 
@@ -263,6 +272,7 @@ OpenTofu calls AWS with this role. The example is [`docs/github-oidc-deploy-role
 The example covers what `infra/` and the two workflows do:
 
 - S3 state: list, get, put, and delete on `YOUR_TF_STATE_BUCKET` (the state object and the `.tflock` file). No delete-bucket.
+- Workflow log bucket `fleetmarshal-workflow-logs-*`: create and configure the bucket. Object access on that bucket is `s3:PutObject` only. `s3:ListBucket` is included because S3 authorizes `HeadBucket` (the check OpenTofu uses to see the bucket) as that action. `s3:GetObject` and `s3:DeleteObject` are not granted, and the bucket policy denies them to `fleetmarshal-github-deploy`. `kms:Encrypt` and `kms:GenerateDataKey` are allowed on `alias/fleetmarshal-workflow-logs` when the call comes from S3. `kms:Decrypt` is not. `kms:DescribeKey` is allowed on that alias so OpenTofu can read the key id.
 - SPA bucket `fleetmarshal-frontend-*`: create the bucket, encryption, versioning, policy, and object sync.
 - Lambda functions named `fleetmarshal-*`: code, configuration, resource policies, and tags.
 - The Lambda execution role `fleetmarshal-*-lambdaRole` and its inline policy, and `iam:PassRole` to `lambda.amazonaws.com` only.

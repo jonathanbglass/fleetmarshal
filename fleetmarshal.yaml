@@ -36,3 +36,19 @@ waf:
 # when you intend to run infrastructure/landing-zone yourself.
 landing_zone:
   enabled: false
+
+# GitHub Actions log archive. Off so the first apply does not create the
+# bucket before bootstrap has granted the deploy role permission to manage it.
+# Re-run bash scripts/bootstrap.sh --yes, set archive_enabled to true, then
+# apply. OpenTofu creates the bucket. Until that bucket exists, the archive
+# job warns and skips. A non-empty LOG_ARCHIVE_ENABLED variable overrides this.
+# transition_days moves objects to Glacier. expiry_days deletes them.
+# object_lock stays off. Turning it on keeps objects for object_lock_days
+# under governance retention and cannot be turned off later.
+logs:
+  archive_enabled: false
+  bucket: ""
+  transition_days: 90
+  expiry_days: 365
+  object_lock: false
+  object_lock_days: 365

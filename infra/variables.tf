@@ -308,3 +308,71 @@ variable "waf_rate_limit" {
     error_message = "waf_rate_limit must be at least 100 requests per five-minute window."
   }
 }
+
+variable "enable_workflow_log_archive" {
+  type        = bool
+  default     = false
+  description = "Create the workflow log bucket. Off until bootstrap has created alias/fleetmarshal-workflow-logs and updated the deploy role. The archive job skips until this is true and the bucket exists."
+}
+
+variable "workflow_log_bucket_name" {
+  type        = string
+  default     = ""
+  description = "Workflow log bucket. Empty uses fleetmarshal-workflow-logs-<account id>. A custom name must start with fleetmarshal-workflow-logs-."
+
+  validation {
+    condition     = var.workflow_log_bucket_name == "" || startswith(var.workflow_log_bucket_name, "fleetmarshal-workflow-logs-")
+    error_message = "workflow_log_bucket_name must be empty or start with fleetmarshal-workflow-logs-."
+  }
+}
+
+variable "workflow_log_kms_key_arn" {
+  type        = string
+  default     = ""
+  description = "KMS key for the workflow log bucket. Empty uses alias/fleetmarshal-workflow-logs from the account bootstrap stack."
+}
+
+variable "workflow_log_transition_days" {
+  type        = number
+  default     = 90
+  description = "Days before current workflow log objects move to Glacier."
+
+  validation {
+    condition     = var.workflow_log_transition_days >= 1
+    error_message = "workflow_log_transition_days must be at least 1."
+  }
+}
+
+variable "workflow_log_expiration_days" {
+  type        = number
+  default     = 365
+  description = "Days before current and noncurrent workflow log objects expire. Must be greater than workflow_log_transition_days."
+
+  validation {
+    condition     = var.workflow_log_expiration_days > var.workflow_log_transition_days
+    error_message = "workflow_log_expiration_days must be greater than workflow_log_transition_days."
+  }
+}
+
+variable "workflow_log_object_lock_enabled" {
+  type        = bool
+  default     = false
+  description = "Enable S3 Object Lock on the workflow log bucket. Off by default. Turning it on later replaces the bucket. It cannot be turned off after the bucket is created with lock enabled."
+}
+
+variable "workflow_log_object_lock_days" {
+  type        = number
+  default     = 365
+  description = "Governance retention in days when workflow_log_object_lock_enabled is true."
+
+  validation {
+    condition     = var.workflow_log_object_lock_days >= 1
+    error_message = "workflow_log_object_lock_days must be at least 1."
+  }
+}
+
+variable "workflow_log_writer_role_name" {
+  type        = string
+  default     = "fleetmarshal-github-deploy"
+  description = "Deploy role that may PutObject to the log bucket. The bucket policy denies that role GetObject and DeleteObject."
+}

@@ -139,6 +139,8 @@ Create or update the role `fleetmarshal-github-deploy` with:
 
 The policy assumes the name prefix `fleetmarshal-`. Cognito is scoped to `userpool/*` in the account because pool ARNs do not include the pool name. CloudFront distribution and origin-access-control APIs are on `*` because those APIs do not accept a distribution ARN for every call. `logs:DescribeLogGroups` is also on `*` because the read API requires it. Route 53 zone changes, ACM certificate management, SES domain verification, and WAFv2 web ACLs named `fleetmarshal-*` are included. `acm:RequestCertificate`, `route53:CreateHostedZone`, and the SES identity calls are on `*` because those APIs do not take the resource ARN. Nothing in the policy is `iam:*`, `s3:*`, or `AdministratorAccess`.
 
+`logs.archive_enabled` adds bucket `fleetmarshal-workflow-logs-<account id>` (or `workflow_log_bucket_name`). The bootstrap stack creates `alias/fleetmarshal-workflow-logs`. The deploy role may `s3:PutObject` on that bucket and may `kms:Encrypt` and `kms:GenerateDataKey` for that alias. It may not `s3:GetObject`, `s3:DeleteObject`, or `kms:Decrypt` for those logs. `s3:ListBucket` is present because S3 uses it for `HeadBucket`. Retention is `workflow_log_transition_days` (Glacier, default 90) and `workflow_log_expiration_days` (default 365). `workflow_log_object_lock_enabled` defaults to false. `.github/workflows/archive-workflow-logs.yml` uploads the deploy run after it finishes and skips when the bucket is missing.
+
 Delete the `SERVERLESS_ACCESS_KEY` repository secret after the first successful OpenTofu apply. It is unused.
 
 ## Existing CloudFormation stack
