@@ -3,7 +3,7 @@
 # so an unset GitHub variable does not override a Terraform default.
 set -euo pipefail
 
-export TF_VAR_aws_region="${AWS_REGION:?AWS_REGION is required}"
+export TF_VAR_aws_region="${AWS_REGION:-us-east-1}"
 
 export_if() {
   local name="$1"
@@ -55,11 +55,12 @@ export_bool enable_ses_mail_from "${ENABLE_SES_MAIL_FROM:-}"
 export_bool ses_wait_for_verification "${SES_WAIT_FOR_VERIFICATION:-}"
 export_bool enable_waf "${ENABLE_WAF:-}"
 
-# Self-hosted copies set these to the string false. An unset variable keeps
-# the Terraform default (billing on, Google IdP on).
-if [ "${BILLING_ENABLED:-}" = "false" ]; then
-  export TF_VAR_enable_billing=false
-fi
-if [ "${ENABLE_GOOGLE_IDP:-}" = "false" ]; then
-  export TF_VAR_enable_google_idp=false
-fi
+# fleetmarshal.yaml sets these for a self-hosted copy. A non-empty GitHub
+# variable wins, because load_fleetmarshal_config.sh does not replace one.
+# Unset leaves the Terraform default (billing on, Google IdP on).
+case "${BILLING_ENABLED:-}" in
+  true|false) export TF_VAR_enable_billing="${BILLING_ENABLED}" ;;
+esac
+case "${ENABLE_GOOGLE_IDP:-}" in
+  true|false) export TF_VAR_enable_google_idp="${ENABLE_GOOGLE_IDP}" ;;
+esac

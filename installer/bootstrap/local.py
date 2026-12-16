@@ -11,12 +11,21 @@ not set any.
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 from botocore.exceptions import ClientError
 
 from installer.bootstrap.render import TEMPLATE_PATH
+from installer.config import load_config, summary
 from installer.handoff.plan import plan_handoff
 from installer.validate import InputError, account_id, bucket_name, github_name, region, role_name
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ACCOUNT_GITHUB_VARIABLES = (
+    "AWS_DEPLOY_ROLE_ARN",
+    "TF_STATE_BUCKET",
+    "TF_STATE_KMS_KEY_ARN",
+)
 
 STACK_NAME = "FleetMarshal-AccountBootstrap"
 CALLBACK_PARAMETER = "/fleetmarshal/policy-callback-token"
@@ -152,6 +161,7 @@ def plan_bootstrap(
             "This command does not set secrets."
         ),
         "callbackParameter": CALLBACK_PARAMETER,
+        "githubVariables": list(ACCOUNT_GITHUB_VARIABLES),
         "lock": {
             "mode": "opentofu-s3-lockfile",
             "object": f"{handoff['variables']['TF_STATE_KEY']}.tflock",
@@ -160,9 +170,10 @@ def plan_bootstrap(
 
 
 def apply_bootstrap(plan, aws, gh, *, dry_run=False):
+    names = plan.get("githubVariables") or list(ACCOUNT_GITHUB_VARIABLES)
     commands = [
         ["gh", "variable", "set", name, "--repo", plan["repository"]]
-        for name in plan["variables"]
+        for name in names
     ]
     preview = {
         "dryRun": True,
@@ -170,7 +181,7 @@ def apply_bootstrap(plan, aws, gh, *, dry_run=False):
         "region": plan["region"],
         "parameters": plan["parameters"],
         "lock": plan["lock"],
-        "variables": plan["variables"],
+        "variables": {name: plan["variables"][name] for name in names},
         "commands": commands,
         "secrets": [],
         "secretsNote": plan["secretsNote"],
@@ -191,7 +202,8 @@ def apply_bootstrap(plan, aws, gh, *, dry_run=False):
         kms_key_arn=outputs["StateKmsKeyArn"],
         state_object_key=outputs.get("StateKey") or plan["parameters"]["StateKey"],
     )
-    for name, value in handoff["variables"].items():
+    account_variables = {name: handoff["variables"][name] for name in names}
+    for name, value in account_variables.items():
         gh.set_variable(plan["repository"], name, value)
     callback = aws.ensure_callback_token(plan["callbackParameter"])
     return {
@@ -200,7 +212,7 @@ def apply_bootstrap(plan, aws, gh, *, dry_run=False):
         "stackName": plan["stackName"],
         "region": plan["region"],
         "lock": plan["lock"],
-        "variables": handoff["variables"],
+        "variables": account_variables,
         "secrets": [],
         "secretsNote": plan["secretsNote"],
         "callbackParameter": callback,
@@ -259,12 +271,15 @@ def command(argv=None, *, aws_factory=None, gh=None, prompt=None, confirm=None, 
     parser.add_argument("--stack-name", default=STACK_NAME)
     parser.add_argument("--create-oidc", default="", choices=("", "true", "false"))
     parser.add_argument("--yes", action="store_true")
+    parser.add_argument("--config", default="")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
     ask = prompt or _prompt
     ok = confirm or _confirm
-    region_name = region(args.region or ask("AWS region", "us-east-1"))
+    config_path = Path(args.config) if args.config else REPO_ROOT / "fleetmarshal.yaml"
+    config = load_config(config_path)
+    region_name = region(args.region or str(config.get("region") or "") or ask("AWS region", "us-east-1"))
     factory = aws_factory or (lambda chosen: BotoAccount(__import__("boto3").Session(), chosen))
     aws = factory(region_name)
     account = aws.account_id()
@@ -291,7 +306,7 @@ def command(argv=None, *, aws_factory=None, gh=None, prompt=None, confirm=None, 
         github_repo_name=repo_name,
         state_bucket=bucket,
         create_oidc=create_oidc,
-        state_object_key=args.state_key or existing.get("StateKey") or "fleetmarshal/terraform.tfstate",
+        state_object_key=args.state_key or str(config.get("state_key") or "") or existing.get("StateKey") or "fleetmarshal/terraform.tfstate",
         stack_name=args.stack_name,
         access_logs=existing.get("AccessLogsBucketName") or None,
     )
@@ -300,6 +315,8 @@ def command(argv=None, *, aws_factory=None, gh=None, prompt=None, confirm=None, 
             raise InputError("Cancelled.")
     github = gh if gh is not None else GhCli(run)
     result = apply_bootstrap(planned, aws, github, dry_run=args.dry_run)
+    result["config"] = summary(config)
+    result["configFile"] = str(config_path) if config_path.is_file() else ""
     sys.stdout.write(json.dumps(result, indent=2) + "\n")
     return result
 

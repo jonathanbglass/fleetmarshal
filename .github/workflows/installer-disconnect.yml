@@ -17,7 +17,7 @@ jobs:
       contents: read
     env:
       AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
       INSTALLER_ROLE_NAME: ${{ inputs.installer_role_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,11 +30,19 @@ jobs:
             exit 1
           fi
 
+      - name: Load fleetmarshal.yaml
+        id: config
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source infra/scripts/load_fleetmarshal_config.sh
+          echo "aws_region=${AWS_REGION:-us-east-1}" >> "${GITHUB_OUTPUT}"
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
           role-session-name: fleetmarshal-installer-disconnect-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Delete the installer role

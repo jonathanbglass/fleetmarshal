@@ -27,7 +27,7 @@ jobs:
       actions: write
     env:
       AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
       TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
       TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
       TF_STATE_KMS_KEY_ARN: ${{ vars.TF_STATE_KMS_KEY_ARN }}
@@ -89,12 +89,21 @@ jobs:
         with:
           tofu_version_file: infra/.opentofu-version
 
+      - name: Load fleetmarshal.yaml
+        id: config
+        if: steps.check_vars.outputs.skip_deploy != 'true'
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source infra/scripts/load_fleetmarshal_config.sh
+          echo "aws_region=${AWS_REGION:-us-east-1}" >> "${GITHUB_OUTPUT}"
+
       - name: Configure AWS credentials
         if: steps.check_vars.outputs.skip_deploy != 'true'
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
           role-session-name: fleetmarshal-backend-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Check deployment prerequisites
@@ -122,6 +131,8 @@ jobs:
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
+          source infra/scripts/load_fleetmarshal_config.sh
+          # shellcheck disable=SC1091
           source infra/scripts/export_tfvars.sh
           bash infra/scripts/deploy_tofu.sh plan
 
@@ -129,6 +140,8 @@ jobs:
         if: steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
+          # shellcheck disable=SC1091
+          source infra/scripts/load_fleetmarshal_config.sh
           # shellcheck disable=SC1091
           source infra/scripts/export_tfvars.sh
           bash infra/scripts/deploy_tofu.sh apply

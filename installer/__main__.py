@@ -54,6 +54,8 @@ def _cmd_bootstrap(args):
         argv.extend(["--create-oidc", args.create_oidc])
     if args.yes:
         argv.append("--yes")
+    if args.config:
+        argv.extend(["--config", args.config])
     if args.dry_run:
         argv.append("--dry-run")
     try:
@@ -190,6 +192,7 @@ def main(argv=None):
         choices=("true", "false"),
         help="Create the GitHub OIDC provider. Default reuses a provider that already exists.",
     )
+    bootstrap.add_argument("--config", default="", help="Config file. Default fleetmarshal.yaml.")
     bootstrap.add_argument("--yes", action="store_true", help="Skip the confirmation prompt.")
     bootstrap.add_argument("--dry-run", action="store_true", help="Print the plan. Do not change AWS or GitHub.")
     bootstrap.set_defaults(func=_cmd_bootstrap)
