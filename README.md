@@ -4,6 +4,51 @@ FleetMarshal helps a team run security and account governance across more than o
 
 The hosted instance that used to run this code has been shut down. This repository is the application you deploy yourself.
 
+## Quickstart
+
+About 30 minutes once the AWS account exists and the CLI is logged in. Creating the account and turning on root MFA happen before that, in the AWS console. This repository cannot do either one.
+
+### Manual steps this repo cannot do
+
+- **Account signup.** Create the AWS account in the AWS console.
+- **Root MFA.** Turn on multi-factor authentication for the root user, then use an IAM admin user or role for the CLI. Do not bootstrap with the root user.
+- **Name-server delegation.** Leave DNS off for the first deploy (`dns` in `fleetmarshal.yaml` stays empty). When you later set `dns.domain_name`, the registrar must use the `route53_name_servers` output. OpenTofu cannot change the registrar.
+- **SES production access.** Leave `ses.enabled` false until you want mail to addresses you have not verified. Request production access in the SES console for the deploy region. OpenTofu cannot submit that request. Until it is approved, SES delivers only to verified identities.
+
+You need the AWS CLI v2, the GitHub CLI (`gh`), Git, and Python 3.11 or newer on the machine that runs bootstrap. Node and OpenTofu run in GitHub Actions, so the laptop does not need them for this path.
+
+### 1. Create your repository from the template
+
+On GitHub, open this repository and choose **Use this template**, then **Create a new repository**. The owner of this repository turns that button on in the repository settings. These docs do not change that setting or the repository's visibility.
+
+If the button is not shown yet, clone the repository instead. On the new repository, enable GitHub Actions if GitHub asks you to.
+
+### 2. Bootstrap the account
+
+Check out your repository. `aws` should be a principal that can create CloudFormation, IAM, S3, and KMS in the account that will run FleetMarshal. `gh auth login` should be the owner of the new repository.
+
+```bash
+bash scripts/bootstrap.sh --yes
+```
+
+That creates the state bucket, the S3 lock file lifecycle, the GitHub OIDC deploy role, and the deploy policy. It sets three Actions variables: `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, and `TF_STATE_KMS_KEY_ARN`. Region, billing, DNS, SES, WAF, and the landing zone come from [`fleetmarshal.yaml`](fleetmarshal.yaml). Leave those features off for this first run. `--dry-run` prints the plan and does not write.
+
+### 3. Let GitHub Actions deploy
+
+Commit and push to `main`, or run **Deploy Backend** and then **Deploy Frontend** from the Actions tab (`workflow_dispatch`). A push to `main` applies. The frontend workflow builds the site, uploads it, and invalidates CloudFront. You do not run `tofu apply` yourself.
+
+The site hostname is the CloudFront domain printed by the frontend workflow. A custom hostname stays empty until you fill `dns` in `fleetmarshal.yaml` and delegate the name servers.
+
+### 4. Sign in and connect an account
+
+Open the site and create the first user. On Connections, deploy `FleetMarshalRole` from `infrastructure/fleetmarshal-mgmt-role.yaml`. Set `FleetMarshalAccountId` to the account that runs FleetMarshal and `ExternalId` to the value on the form. The role trust policy requires that external ID.
+
+In an organization, also deploy `infrastructure/fleetmarshal-member-role.yaml` as a StackSet so member accounts get `FleetMarshal-SecurityRemediation`. An account that is not in an organization can still connect. FleetMarshal records it as `standalone-<account id>` and scans that one account.
+
+Run a scan from the connection.
+
+Local development, variable tables, and the policies repository are below. They are not required for this deploy.
+
 ## What you can do
 
 - Connect an AWS Organization with an IAM role and an external ID.
@@ -284,36 +329,9 @@ The UI is at `http://localhost:5173`. Public routes (`/`, `/login`, `/signup`, `
 
 ### 3. Deploy the platform
 
-Create the SSM parameters listed above, verify the SES identity, then:
+Use the [Quickstart](#quickstart). GitHub Actions applies OpenTofu and publishes the site. A laptop `tofu apply` is the same stack if you already have the state backend and credentials. Notes for that path are in [infra/README.md](infra/README.md).
 
-```bash
-cd backend && npm run package
-cd ../infra
-cp terraform.tfvars.example terraform.tfvars
-# edit placeholders, then:
-tofu init -input=false -backend-config=backend.hcl
-tofu apply
-```
-
-Full bootstrap and variable notes are in [infra/README.md](infra/README.md). A pull request that touches `backend/**`, `frontend/**`, or `infra/**` plans. A push to `main` applies when `AWS_DEPLOY_ROLE_ARN` and `TF_STATE_BUCKET` are set. See [GitHub Actions (OIDC)](#github-actions-oidc).
-
-Copy `user_pool_id`, `user_pool_client_id`, `cognito_domain`, and `service_endpoint` into `frontend/.env`, then:
-
-```bash
-cd frontend
-npm run build
-```
-
-Upload `frontend/dist/` to the bucket from `tofu output -raw frontend_bucket_name` and invalidate `cloudfront_distribution_id`. The frontend workflow does this after apply. A manual upload is:
-
-```bash
-aws s3 sync dist/ "s3://$(cd ../infra && tofu output -raw frontend_bucket_name)" --delete
-aws cloudfront create-invalidation \
-  --distribution-id "$(cd ../infra && tofu output -raw cloudfront_distribution_id)" \
-  --paths "/*"
-```
-
-Publish `frontend/public/cf/fleetmarshal-mgmt-role.yaml` and `frontend/public/templates/` at the same origin so the in-app quick-create links work. Set `VITE_MGMT_ROLE_TEMPLATE_URL` and `MGMT_ROLE_TEMPLATE_URL` to that HTTPS URL.
+The frontend workflow fills `VITE_FLEETMARSHAL_ACCOUNT_ID` and `VITE_MGMT_ROLE_TEMPLATE_URL` and uploads `frontend/public/cf/fleetmarshal-mgmt-role.yaml` with the rest of the site.
 
 Edge functions, only when you change them:
 
