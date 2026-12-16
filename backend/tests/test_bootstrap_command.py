@@ -138,7 +138,15 @@ def test_dry_run_does_not_deploy_or_set_variables():
     assert result["secrets"] == []
     assert aws.deployed == []
     assert gh.variables == {}
-    assert ["gh", "variable", "set", "BILLING_ENABLED", "--repo", "acme/fleetmarshal"] in result["commands"]
+    assert ["gh", "variable", "set", "AWS_DEPLOY_ROLE_ARN", "--repo", "acme/fleetmarshal"] in result["commands"]
+    assert ["gh", "variable", "set", "TF_STATE_BUCKET", "--repo", "acme/fleetmarshal"] in result["commands"]
+    assert ["gh", "variable", "set", "TF_STATE_KMS_KEY_ARN", "--repo", "acme/fleetmarshal"] in result["commands"]
+    assert all(cmd[3] != "BILLING_ENABLED" for cmd in result["commands"])
+    assert result["config"]["billing"] is False
+    assert result["config"]["waf"] is False
+    assert result["config"]["ses"] is False
+    assert result["config"]["landingZone"] is False
+    assert result["config"]["dns"] is False
     assert all("secret" not in cmd for cmd in result["commands"])
 
 
@@ -160,10 +168,10 @@ def test_apply_sets_variables_and_no_secrets():
     assert result["dryRun"] is False
     assert result["change"] == "created"
     assert result["secrets"] == []
-    assert result["variables"]["BILLING_ENABLED"] == "false"
+    assert "BILLING_ENABLED" not in result["variables"]
     assert result["variables"]["AWS_DEPLOY_ROLE_ARN"] == ROLE
     assert result["variables"]["TF_STATE_KMS_KEY_ARN"] == KMS
-    assert gh.variables[("acme/fleetmarshal", "BILLING_ENABLED")] == "false"
+    assert "BILLING_ENABLED" not in gh.variables
     assert gh.variables[("acme/fleetmarshal", "TF_STATE_BUCKET")] == "acme-fleetmarshal-state"
     assert aws.tokens == ["/fleetmarshal/policy-callback-token"]
     assert "CAPABILITY_NAMED_IAM" in aws.deployed[0]["capabilities"]
@@ -188,7 +196,8 @@ def test_second_apply_reports_unchanged(monkeypatch):
     gh = MemoryGh()
     result = apply_bootstrap(plan, aws, gh, dry_run=False)
     assert result["change"] == "unchanged"
-    assert gh.variables[("acme/fleetmarshal", "ENABLE_GOOGLE_IDP")] == "false"
+    assert "ENABLE_GOOGLE_IDP" not in gh.variables
+    assert gh.variables[("acme/fleetmarshal", "AWS_DEPLOY_ROLE_ARN")] == ROLE
 
 
 def test_cancel_does_not_deploy():
@@ -205,6 +214,23 @@ def test_cancel_does_not_deploy():
             gh=MemoryGh(),
             confirm=lambda message: False,
         )
+    assert aws.deployed == []
+
+
+def test_omitted_region_comes_from_the_config_file():
+    aws = MemoryAws()
+    result = command(
+        [
+            "--dry-run",
+            "--github-org", "acme",
+            "--github-repo", "fleetmarshal",
+            "--state-bucket", "acme-fleetmarshal-state",
+        ],
+        aws_factory=lambda region_name: aws,
+        gh=MemoryGh(),
+    )
+    assert result["region"] == "us-east-1"
+    assert result["config"]["billing"] is False
     assert aws.deployed == []
 
 

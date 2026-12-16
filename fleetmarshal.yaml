@@ -1,0 +1,38 @@
+# FleetMarshal self-host config.
+# Deploy workflows and `python3 -m installer bootstrap` read this file.
+# A non-empty GitHub Actions variable with the same meaning wins over the file.
+# Account-specific values stay GitHub variables: AWS_DEPLOY_ROLE_ARN,
+# TF_STATE_BUCKET, and TF_STATE_KMS_KEY_ARN. Bootstrap sets those three.
+#
+# Placeholders only. Put a hostname here only when you turn that feature on.
+
+region: us-east-1
+billing: false
+google_idp: false
+state_key: fleetmarshal/terraform.tfstate
+app_url: ""
+
+dns:
+  domain_name: ""
+  zone_id: ""
+  frontend_hostname: ""
+  api_hostname: ""
+
+ses:
+  enabled: false
+  domain: ""
+  mail_from: false
+  mail_from_domain: ""
+  from_email: ""
+  from_name: FleetMarshal
+  sender_email: ""
+  wait_for_verification: false
+
+waf:
+  enabled: false
+  rate_limit: 2000
+
+# The app deploy does not apply the landing zone. Set enabled to true only
+# when you intend to run infrastructure/landing-zone yourself.
+landing_zone:
+  enabled: false

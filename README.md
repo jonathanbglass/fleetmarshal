@@ -85,6 +85,10 @@ You also need:
 
 ## Configuration
 
+Self-host defaults live in [`fleetmarshal.yaml`](fleetmarshal.yaml): billing off, one region (`us-east-1`), and DNS, SES, WAF, and the landing zone off. The deploy workflows load that file. A non-empty GitHub Actions variable overrides the matching setting. Set `BILLING_ENABLED=true` or `ENABLE_GOOGLE_IDP=true` on the repository when this copy should keep those features on. The landing-zone toggle does not apply `infrastructure/landing-zone`; that module stays a separate run.
+
+Bootstrap still has to set `AWS_DEPLOY_ROLE_ARN`, `TF_STATE_BUCKET`, and `TF_STATE_KMS_KEY_ARN`. Those are account-specific and are not in the file.
+
 Set these before you deploy. Placeholders below are not real accounts.
 
 ### Frontend (`frontend/.env`, git-ignored)
