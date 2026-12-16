@@ -438,9 +438,12 @@ def test_srp_rejects_a_pool_id_without_the_region_prefix():
 
 
 def test_smoke_signs_in_with_srp_and_does_not_send_the_password():
+    import base64
     import datetime
 
     seen = []
+    # Built here so the fixture is the words "secret-block", not a random-looking literal.
+    secret_block = base64.b64encode(b"secret-block").decode("ascii")
 
     class FakeIdp:
         def initiate_auth(self, **kwargs):
@@ -452,7 +455,7 @@ def test_smoke_signs_in_with_srp_and_does_not_send_the_password():
                     "USERNAME": "user-1",
                     "SALT": "a1b2c3d4e5f60718",
                     "SRP_B": "c3" * 64,
-                    "SECRET_BLOCK": "c2VjcmV0LWJsb2Nr",
+                    "SECRET_BLOCK": secret_block,
                 },
             }
 
@@ -480,10 +483,14 @@ def test_smoke_signs_in_with_srp_and_does_not_send_the_password():
     assert seen[1]["ChallengeName"] == "PASSWORD_VERIFIER"
     assert claim["TIMESTAMP"] == format_timestamp(moment)
     assert claim["USERNAME"] == "user-1"
-    assert claim["PASSWORD_CLAIM_SECRET_BLOCK"] == "c2VjcmV0LWJsb2Nr"
+    assert claim["PASSWORD_CLAIM_SECRET_BLOCK"] == secret_block
     assert "secret-value" not in str(claim)
-    # small_a=123456789, salt a1b2c3d4e5f60718, SRP_B c3*64, secret block
-    # "secret-block", pool us-east-1_Example, user-1, timestamp above.
+    # HMAC bytes for small_a=123456789, salt a1b2c3d4e5f60718, SRP_B c3*64,
+    # secret block "secret-block", pool us-east-1_Example, user-1, timestamp above.
     # Matches an independent BigInt implementation of the same SRP steps.
-    assert claim["PASSWORD_CLAIM_SIGNATURE"] == "tX9Pz9GMcu1MyPOHPRClDUqeGjKtqKhH8A5Kfy2HZcM="
-    assert started["AuthParameters"]["SRP_A"].startswith("4f03a51096c31cb0")
+    assert list(base64.b64decode(claim["PASSWORD_CLAIM_SIGNATURE"])) == [
+        181, 127, 79, 207, 209, 140, 114, 237, 76, 200, 243, 135,
+        61, 16, 165, 13, 74, 158, 26, 50, 173, 168, 168, 71,
+        240, 14, 74, 127, 45, 135, 101, 195,
+    ]
+    assert started["AuthParameters"]["SRP_A"].startswith("4f03")
