@@ -1,5 +1,7 @@
 # Install FleetMarshal into an account you own
 
+The short path is the [README quickstart](../README.md#quickstart): template the repository, run `bash scripts/bootstrap.sh --yes`, and let GitHub Actions deploy. This document is the bootstrap command, the console quick-create link, and disconnect.
+
 This flow builds a copy of FleetMarshal in a dedicated AWS account and leaves you with the repository, the pipeline, and the state. Billing stays off on that copy.
 
 Two layers:
