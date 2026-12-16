@@ -5,6 +5,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from installer.cognito_srp import AwsSrp
+
 
 def _result(name, status, message):
     return {"name": name, "status": status, "message": message}
@@ -38,12 +40,13 @@ def check_api(get, api_url):
     return _result("api", "ok", "public identity lookup returned 200")
 
 
-def check_auth(cognito, get, api_url, username, password, client_id):
+def check_auth(cognito, get, api_url, username, password, client_id, user_pool_id):
     missing = [
         name for name, value in (
             ("SMOKE_USERNAME", username),
             ("SMOKE_PASSWORD", password),
             ("SMOKE_CLIENT_ID", client_id),
+            ("SMOKE_USER_POOL_ID", user_pool_id),
         ) if not value
     ]
     if missing:
@@ -51,16 +54,20 @@ def check_auth(cognito, get, api_url, username, password, client_id):
             "auth",
             "fail",
             "Auth is not configured. Set " + ", ".join(missing) + ". "
-            "The app client must allow USER_PASSWORD_AUTH. Do not put the password in the command line.",
+            "Sign-in uses USER_SRP_AUTH. Put the password in SMOKE_PASSWORD, not on the command line.",
         )
     try:
         token = cognito.sign_in(username, password, client_id)
     except Exception as exc:
         code = getattr(exc, "response", {}).get("Error", {}).get("Code", exc.__class__.__name__)
+        hint = ""
+        if code in {"NEW_PASSWORD_REQUIRED", "SMS_MFA", "SOFTWARE_TOKEN_MFA"}:
+            hint = " Set a permanent password and turn off MFA for the smoke user."
         return _result(
             "auth",
             "fail",
-            f"Cognito rejected the smoke user ({code}). Create the user, allow USER_PASSWORD_AUTH on the app client, and re-run.",
+            f"Cognito rejected the smoke user ({code}). Check the user, SMOKE_USER_POOL_ID, and SMOKE_CLIENT_ID. "
+            "The app client allows SRP and refresh-token auth." + hint,
         )
     if not token:
         return _result("auth", "fail", "Cognito returned no token. Check the app client auth flows and re-run.")
@@ -108,6 +115,7 @@ def run_smoke(get, post, cognito, settings):
         settings.get("username", ""),
         settings.get("password", ""),
         settings.get("client_id", ""),
+        settings.get("user_pool_id", ""),
     )
     token = ""
     if auth["status"] == "ok":
@@ -148,21 +156,21 @@ class UrllibHttp:
             return exc.code, exc.read().decode("utf-8", errors="replace")
 
 
-class CognitoPassword:
-    def __init__(self, client):
+class CognitoSrp:
+    """Signs in with USER_SRP_AUTH. The password is an environment variable, not an auth parameter."""
+
+    def __init__(self, client, user_pool_id):
         self._client = client
+        self._pool_id = user_pool_id
         self._token = ""
 
     def sign_in(self, username, password, client_id):
         if self._token:
             return self._token
-        result = self._client.initiate_auth(
-            ClientId=client_id,
-            AuthFlow="USER_PASSWORD_AUTH",
-            AuthParameters={"USERNAME": username, "PASSWORD": password},
-        )
-        self._token = result.get("AuthenticationResult", {}).get("IdToken", "")
-        return self._token
+        token = AwsSrp(username, password, self._pool_id, client_id, self._client).authenticate()
+        if token:
+            self._token = token
+        return token
 
 
 def command(argv=None):
@@ -185,18 +193,19 @@ def command(argv=None):
         "username": args.username or os.environ.get("SMOKE_USERNAME", ""),
         "password": os.environ.get("SMOKE_PASSWORD", ""),
         "client_id": args.client_id or os.environ.get("SMOKE_CLIENT_ID", ""),
+        "user_pool_id": os.environ.get("SMOKE_USER_POOL_ID", ""),
         "connection_id": args.connection_id or os.environ.get("SMOKE_CONNECTION_ID", ""),
     }
     if args.allow_skip and not settings["app_url"]:
         sys.stdout.write(
             "smoke skipped. Set SMOKE_APP_URL, SMOKE_API_URL, SMOKE_USERNAME, SMOKE_PASSWORD, "
-            "SMOKE_CLIENT_ID, and SMOKE_CONNECTION_ID to run it.\n"
+            "SMOKE_CLIENT_ID, SMOKE_USER_POOL_ID, and SMOKE_CONNECTION_ID to run it.\n"
         )
         return
     http = UrllibHttp()
     import boto3
     region_name = os.environ.get("AWS_REGION") or os.environ.get("SMOKE_REGION") or "us-east-1"
-    cognito = CognitoPassword(boto3.client("cognito-idp", region_name=region_name))
+    cognito = CognitoSrp(boto3.client("cognito-idp", region_name=region_name), settings["user_pool_id"])
     checks = run_smoke(http.get, http.post, cognito, settings)
     sys.stdout.write(format_report(checks))
     if any(item["status"] == "fail" for item in checks):

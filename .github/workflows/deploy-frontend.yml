@@ -213,9 +213,10 @@ jobs:
         if: steps.check_vars.outputs.skip_deploy != 'true' && steps.check_ssm.outputs.skip_deploy == 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: aws cloudfront create-invalidation --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" --paths "/*"
 
+  # Optional. A push to main, or a manual run. Skipped when SMOKE_APP_URL is unset.
   smoke:
     needs: deploy
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.SMOKE_APP_URL != ''
+    if: (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && vars.SMOKE_APP_URL != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -225,6 +226,9 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install smoke test dependencies
+        run: python -m pip install -r installer/requirements.txt boto3
+
       - name: Smoke test
         env:
           AWS_REGION: ${{ vars.AWS_REGION }}
@@ -233,5 +237,6 @@ jobs:
           SMOKE_USERNAME: ${{ vars.SMOKE_USERNAME }}
           SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
           SMOKE_CLIENT_ID: ${{ vars.SMOKE_CLIENT_ID }}
+          SMOKE_USER_POOL_ID: ${{ vars.SMOKE_USER_POOL_ID }}
           SMOKE_CONNECTION_ID: ${{ vars.SMOKE_CONNECTION_ID }}
         run: python3 -m installer smoke
