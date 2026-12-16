@@ -29,3 +29,16 @@ cognito_logout_urls   = ["http://localhost:5173/", "https://app.example.com/"]
 # frontend_aliases             = ["app.example.com"]
 # frontend_acm_certificate_arn = "arn:aws:acm:us-east-1:000000000000:certificate/00000000-0000-0000-0000-000000000000"
 # csp_extra_connect_src        = "https://example-bucket.s3.amazonaws.com"
+
+# DNS, the issued certificate, the SES domain, and WAF stay off until set.
+# Use domain_name to create a zone, or route53_zone_id for a zone you have.
+# Leave frontend_acm_certificate_arn empty when frontend_hostname is set.
+# domain_name            = "example.com"
+# route53_zone_id        = "Z0000000000000000000A"
+# frontend_hostname      = "app.example.com"
+# api_hostname           = "api.example.com"
+# enable_ses_domain      = true
+# ses_domain             = "example.com"
+# ses_mail_from_domain   = "mail.example.com"
+# enable_waf             = true
+# waf_rate_limit         = 2000

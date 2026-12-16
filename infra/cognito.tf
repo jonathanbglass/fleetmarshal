@@ -8,13 +8,24 @@ resource "aws_cognito_user_pool" "this" {
     email_sending_account  = var.ses_from_email == "" ? "COGNITO_DEFAULT" : "DEVELOPER"
     from_email_address     = var.ses_from_email == "" ? null : "${var.ses_from_name} <${var.ses_from_email}>"
     reply_to_email_address = var.ses_from_email == "" ? null : var.ses_from_email
-    source_arn = var.ses_from_email == "" ? null : format(
-      "arn:aws:ses:%s:%s:identity/%s",
-      var.aws_region,
-      data.aws_caller_identity.current.account_id,
-      var.ses_from_email,
+    # Domain identity ARN is identity/<domain>. An address you verified
+    # yourself stays identity/<ses_from_email>.
+    source_arn = (
+      var.ses_from_email == "" ? null :
+      var.enable_ses_domain ? aws_ses_domain_identity.this[0].arn :
+      format(
+        "arn:aws:ses:%s:%s:identity/%s",
+        var.aws_region,
+        data.aws_caller_identity.current.account_id,
+        var.ses_from_email,
+      )
     )
   }
+
+  depends_on = [
+    aws_ses_domain_identity.this,
+    aws_ses_domain_identity_verification.this,
+  ]
 
   verification_message_template {
     default_email_option = "CONFIRM_WITH_CODE"

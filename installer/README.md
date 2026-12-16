@@ -93,6 +93,8 @@ The command sets these repository variables and nothing else:
 
 `deploy-backend.yml` and `deploy-frontend.yml` pass those into OpenTofu. `enable_billing=false` skips the Stripe parameters and sets `BILLING_ENABLED=false` on the functions. The SPA build sets `VITE_BILLING_ENABLED` from the same variable, which hides billing pages. With no template repository the command still creates the repository and the variables, and it does not dispatch until the workflows exist.
 
+DNS, the issued certificate, the SES domain, and the web ACLs stay off after handoff. Set the variables in [infra/README.md](../infra/README.md) when you want a hostname. Two steps stay in the console and at the registrar: delegate `route53_name_servers` if OpenTofu created the zone, and request SES production access. OpenTofu cannot submit that request.
+
 The hosted GitHub App path is `installer/hosted/`. It uses an installation token instead of a personal token, then calls the same handoff plan.
 
 ## 3. Disconnect

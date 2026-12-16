@@ -84,3 +84,13 @@ jobs:
           tofu validate
           tofu -chdir=bootstrap init -backend=false -input=false
           tofu -chdir=bootstrap validate
+
+      - name: tofu fmt landing zone
+        working-directory: infrastructure/landing-zone
+        run: tofu fmt -check -recursive
+
+      - name: tofu validate landing zone
+        working-directory: infrastructure/landing-zone
+        run: |
+          tofu init -backend=false -input=false
+          tofu validate

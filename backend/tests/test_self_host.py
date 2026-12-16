@@ -396,6 +396,47 @@ def test_export_tfvars_maps_billing_off(tmp_path):
     assert unset.stdout == "unset"
 
 
+def test_export_tfvars_maps_edge_inputs():
+    script = str(ROOT / "infra" / "scripts" / "export_tfvars.sh")
+    env = {
+        **os.environ,
+        "AWS_REGION": "us-east-1",
+        "DOMAIN_NAME": "example.com",
+        "FRONTEND_HOSTNAME": "app.example.com",
+        "API_HOSTNAME": "api.example.com",
+        "ENABLE_SES_DOMAIN": "true",
+        "ENABLE_WAF": "true",
+        "WAF_RATE_LIMIT": "2000",
+        "ENABLE_SES_MAIL_FROM": "false",
+    }
+    completed = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "{script}"; printf "%s %s %s %s %s %s" '
+            '"$TF_VAR_domain_name" "$TF_VAR_frontend_hostname" "$TF_VAR_api_hostname" '
+            '"$TF_VAR_enable_ses_domain" "$TF_VAR_enable_waf" "$TF_VAR_enable_ses_mail_from"',
+        ],
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.stdout == "example.com app.example.com api.example.com true true false"
+    unset = subprocess.run(
+        [
+            "bash",
+            "-c",
+            f'source "{script}"; printf "%s %s" "${{TF_VAR_enable_waf-unset}}" "${{TF_VAR_domain_name-unset}}"',
+        ],
+        env={**os.environ, "AWS_REGION": "us-east-1"},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert unset.stdout == "unset unset"
+
+
 @mock_aws
 def test_verify_reads_bucket_configuration_not_objects():
     iam = boto3.client("iam", region_name="us-east-1")
