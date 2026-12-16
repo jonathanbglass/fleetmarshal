@@ -13,6 +13,20 @@ Read a customer organization first with a **read-only** connection: launch `Flee
 
 ## 1. Bootstrap the account
 
+From a machine that already has administrator credentials for the account and `gh` authenticated to the repository:
+
+```bash
+bash scripts/bootstrap.sh --yes
+```
+
+The same command is `make bootstrap BOOTSTRAP_ARGS='--yes'` and `python3 -m installer bootstrap --yes`. It creates or updates CloudFormation stack `FleetMarshal-AccountBootstrap`: the state bucket, the KMS key, the OpenTofu S3 lock lifecycle (`<state key>.tflock`), the GitHub OIDC provider unless one already exists, and role `fleetmarshal-github-deploy` with the deploy policy. It does not create the temporary installer role.
+
+It then sets these Actions variables with `gh variable set`: `AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `TF_STATE_BUCKET`, `TF_STATE_KEY`, `TF_STATE_KMS_KEY_ARN`, `BILLING_ENABLED=false`, and `ENABLE_GOOGLE_IDP=false`. The deploy workflows read no GitHub Actions secrets, so the command does not set any. It also creates SSM parameter `/fleetmarshal/policy-callback-token` when that parameter is missing, and it does not print the value.
+
+Missing flags are prompted in a terminal. `--dry-run` prints the stack parameters and the `gh` commands without changing AWS or GitHub. Running it again is safe: an unchanged stack is left as-is, and `gh variable set` overwrites the same variables. Pass `--create-oidc false` when the account already has the GitHub OIDC provider and this stack did not create it.
+
+The quick-create link below is the same template for someone who would rather launch it in the console.
+
 The template `bootstrap/fleetmarshal-account-bootstrap.json` (the same file as `frontend/public/cf/fleetmarshal-account-bootstrap.json`) creates:
 
 - A GitHub OIDC provider for `token.actions.githubusercontent.com`, unless you set `CreateOidcProvider=false` because the account already has one
