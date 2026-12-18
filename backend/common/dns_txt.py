@@ -88,8 +88,8 @@ def parse_txt_response(packet, expected_id):
 
 
 def _lookup_one(name, server, timeout):
-    import random
-    tid = random.randint(0, 65535)
+    import secrets
+    tid = secrets.randbelow(65536)
     query = _build_query(tid, name)
     packet = _exchange(server, query, timeout)
     return parse_txt_response(packet, tid)

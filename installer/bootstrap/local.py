@@ -9,7 +9,7 @@ The deploy workflows do not read GitHub Actions secrets. This command does
 not set any.
 """
 import json
-import subprocess
+import subprocess  # passed through as the command runner; callers pass a fixed argv list  # nosec B404
 import sys
 from pathlib import Path
 

@@ -117,7 +117,7 @@ def run_smoke(get, post, cognito, settings):
         settings.get("client_id", ""),
         settings.get("user_pool_id", ""),
     )
-    token = ""
+    token = ""  # filled only after a successful sign-in  # nosec B105
     if auth["status"] == "ok":
         token = cognito.sign_in(settings["username"], settings["password"], settings["client_id"])
     return [
@@ -143,14 +143,14 @@ class UrllibHttp:
         return self._request("POST", url, headers, body)
 
     def _request(self, method, url, headers, body):
-        request = urllib.request.Request(url, data=None if body is None else body.encode("utf-8"), method=method)
+        request = urllib.request.Request(url, data=None if body is None else body.encode("utf-8"), method=method)  # noqa: S310 - operator URL, including http for a local API  # nosec B310
         for key, value in (headers or {}).items():
             if key.lower() == "authorization":
                 request.add_header("Authorization", f"Bearer {value}")
             else:
                 request.add_header(key, value)
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - operator URL, including http for a local API  # nosec B310
                 return response.status, response.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read().decode("utf-8", errors="replace")
@@ -162,7 +162,7 @@ class CognitoSrp:
     def __init__(self, client, user_pool_id):
         self._client = client
         self._pool_id = user_pool_id
-        self._token = ""
+        self._token = ""  # cached token starts empty  # nosec B105
 
     def sign_in(self, username, password, client_id):
         if self._token:

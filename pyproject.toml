@@ -1,0 +1,27 @@
+[tool.ruff]
+target-version = "py311"
+extend-exclude = [
+  ".git",
+  ".venv",
+  "frontend/node_modules",
+  "frontend-v2/node_modules",
+  "infra/build",
+  "**/.terraform",
+]
+
+[tool.ruff.lint]
+# S is flake8-bandit. S110 and S112 flag best-effort AWS calls that already
+# continue when a service or permission is missing. Rewriting those handlers
+# would change scan and remediation behavior. New uses of the other S rules fail.
+select = ["S"]
+ignore = ["S110", "S112"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use placeholder credentials and invoke local commands by name.
+"backend/tests/**" = ["S101", "S105", "S106", "S107", "S108", "S603", "S607"]
+"tools/**/tests/**" = ["S101", "S105", "S106", "S107", "S108", "S603", "S607"]
+
+[tool.bandit]
+exclude_dirs = ["tests", "node_modules", "frontend", "frontend-v2", ".venv", ".git"]
+# B110 and B112 match the ruff skips above: intentional best-effort AWS calls.
+skips = ["B110", "B112"]

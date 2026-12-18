@@ -1,0 +1,10 @@
+title = "FleetMarshal gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder credentials in the smoke-test module, including older commits of that file."
+condition = "AND"
+paths = ['''backend/tests/test_preflight_smoke\.py''']
+rules = ["generic-api-key"]

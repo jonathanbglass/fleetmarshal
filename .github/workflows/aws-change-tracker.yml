@@ -39,9 +39,12 @@ jobs:
     steps:
       - name: Gate scheduled runs
         id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TRACKER_ENABLED: ${{ vars.AWS_CHANGE_TRACKER_ENABLED }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ vars.AWS_CHANGE_TRACKER_ENABLED }}" != "true" ]; then
+          if [ "${EVENT_NAME}" = "schedule" ] && [ "${TRACKER_ENABLED}" != "true" ]; then
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "Scheduled run skipped. Set repository variable AWS_CHANGE_TRACKER_ENABLED to true." >> "$GITHUB_STEP_SUMMARY"
           else
@@ -51,14 +54,18 @@ jobs:
       - name: Choose dry-run
         id: mode
         if: steps.gate.outputs.enabled == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          TRACKER_DRY_RUN: ${{ vars.AWS_CHANGE_TRACKER_DRY_RUN }}
         run: |
           set -euo pipefail
           dry="true"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            if [ "${{ inputs.dry_run }}" = "false" ]; then
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            if [ "${INPUT_DRY_RUN}" = "false" ]; then
               dry="false"
             fi
-          elif [ "${{ vars.AWS_CHANGE_TRACKER_DRY_RUN }}" = "false" ]; then
+          elif [ "${TRACKER_DRY_RUN}" = "false" ]; then
             dry="false"
           fi
           echo "dry_run=$dry" >> "$GITHUB_OUTPUT"
@@ -67,6 +74,8 @@ jobs:
       - name: Check out the repository
         if: steps.gate.outputs.enabled == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         if: steps.gate.outputs.enabled == 'true'
@@ -76,9 +85,11 @@ jobs:
 
       - name: Require the tracker role
         if: steps.gate.outputs.enabled == 'true'
+        env:
+          TRACKER_ROLE_ARN: ${{ vars.AWS_CHANGE_TRACKER_ROLE_ARN }}
         run: |
           set -euo pipefail
-          if [ -z "${{ vars.AWS_CHANGE_TRACKER_ROLE_ARN }}" ]; then
+          if [ -z "${TRACKER_ROLE_ARN}" ]; then
             echo "::error::Set repository variable AWS_CHANGE_TRACKER_ROLE_ARN to the change tracker role."
             exit 1
           fi

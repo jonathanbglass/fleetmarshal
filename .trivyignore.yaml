@@ -1,0 +1,77 @@
+# Findings present when this scanner was added. Each entry names the check,
+# the file, and why that file is accepted. The same check still fails in any
+# other file. Delete an entry after the resource is changed.
+misconfigurations:
+  - id: AWS-0001
+    paths:
+      - infra/apigateway.tf
+    statement: API Gateway stage access logging is not configured. Adding it needs a log group and a stage setting this stack does not create yet.
+
+  - id: AWS-0003
+    paths:
+      - infra/apigateway.tf
+    statement: API Gateway X-Ray tracing is off. The stage does not enable tracing.
+
+  - id: AWS-0010
+    paths:
+      - infra/frontend.tf
+    statement: The CloudFront distribution does not write access logs. The SPA is private behind origin access control.
+
+  - id: AWS-0015
+    paths:
+      - infrastructure/security-baseline.yaml
+      - frontend/public/templates/security-baseline.yaml
+    statement: The example CloudTrail uses the bucket's SSE-S3 encryption rather than a customer-managed key.
+
+  - id: AWS-0017
+    paths:
+      - infrastructure/security-baseline.yaml
+      - frontend/public/templates/security-baseline.yaml
+    statement: The example CloudTrail log group is not encrypted with a customer-managed key.
+
+  - id: AWS-0024
+    paths:
+      - infra/dynamodb.tf
+    statement: DynamoDB point-in-time recovery is not enabled on the application tables. Turning it on is a cost change this stack does not make.
+
+  - id: AWS-0025
+    paths:
+      - infra/dynamodb.tf
+    statement: DynamoDB tables use the default encryption key rather than a customer-managed key.
+
+  - id: AWS-0066
+    paths:
+      - infrastructure/security-baseline.yaml
+      - frontend/public/templates/security-baseline.yaml
+    statement: The example EBS-encryption custom resource does not enable Lambda X-Ray tracing.
+
+  - id: AWS-0089
+    paths:
+      - infra/bootstrap/main.tf
+      - infra/frontend.tf
+      - installer/bootstrap/fleetmarshal-account-bootstrap.json
+      - frontend/public/cf/fleetmarshal-account-bootstrap.json
+      - frontend/public/templates/security-baseline.yaml
+    statement: These buckets are either the private SPA or state bucket without server access logs, or they are the access-log destination itself. A log bucket does not log to a second bucket.
+
+  - id: AWS-0090
+    paths:
+      - infrastructure/security-baseline.yaml
+      - frontend/public/templates/security-baseline.yaml
+    statement: The example CloudTrail log bucket and its access-log bucket do not enable versioning.
+
+  - id: AWS-0095
+    paths:
+      - infrastructure/security-baseline.yaml
+      - frontend/public/templates/security-baseline.yaml
+    statement: The example unauthorized-API alarm topic is not encrypted with a customer-managed key.
+
+  - id: AWS-0132
+    paths:
+      - infra/bootstrap/main.tf
+      - infra/frontend.tf
+      - installer/bootstrap/fleetmarshal-account-bootstrap.json
+      - frontend/public/cf/fleetmarshal-account-bootstrap.json
+      - infrastructure/security-baseline.yaml
+      - frontend/public/templates/security-baseline.yaml
+    statement: These buckets use SSE-S3 (AES256). They do not use a customer-managed key.

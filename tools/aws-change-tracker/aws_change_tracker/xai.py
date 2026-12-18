@@ -170,9 +170,11 @@ def _redact(text: str, secret: str) -> str:
 
 def _urllib_transport(method: str, url: str, body: dict, headers: dict):
     data = json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    if not str(url).startswith("https://"):
+        raise ValueError("xAI URL must be https")
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)  # noqa: S310 - scheme checked above  # nosec B310
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 - scheme checked above  # nosec B310
             raw = response.read().decode("utf-8")
             payload = json.loads(raw) if raw else {}
             return response.status, payload

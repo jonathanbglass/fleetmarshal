@@ -134,9 +134,9 @@ def client_from_environment():
 
 def urllib_transport(method, url, headers, body):
     data = None if body is None else json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)  # noqa: S310 - callers pass https://api.github.com  # nosec B310
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - callers pass https://api.github.com  # nosec B310
             raw = response.read().decode("utf-8")
             status = response.status
     except urllib.error.HTTPError as exc:
