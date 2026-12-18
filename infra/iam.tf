@@ -44,10 +44,15 @@ data "aws_iam_policy_document" "lambda" {
     )
   }
 
+  # First hop only. Callers pass the connection role ARN, which the
+  # product creates as FleetMarshalRole. Member-account
+  # FleetMarshal-SecurityRemediation is assumed by that role, not by Lambda.
   statement {
-    sid       = "AssumeCustomerRoles"
-    actions   = ["sts:AssumeRole"]
-    resources = ["*"]
+    sid     = "AssumeCustomerRoles"
+    actions = ["sts:AssumeRole"]
+    resources = [
+      "arn:aws:iam::*:role/FleetMarshalRole",
+    ]
   }
 
   statement {
