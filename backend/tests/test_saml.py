@@ -294,24 +294,43 @@ class TestSamlJitProvisioning:
         assert user['authProvider'] == 'saml'
 
 
+class _FakeCognito:
+    """In-memory Cognito client for SAML provisioning tests.
+
+    moto's cognitoidp backend imports joserfc, which the CI install of moto
+    does not provide. These tests only need to see whether a provider was
+    created and whether it was added to the app client.
+    """
+
+    def __init__(self):
+        self.providers = {}
+        self.supported = ['COGNITO']
+
+    def create_identity_provider(self, **kwargs):
+        name = kwargs['ProviderName']
+        self.providers[name] = kwargs
+        return {'IdentityProvider': {'ProviderName': name}}
+
+    def list_identity_providers(self, UserPoolId):
+        return {'Providers': [{'ProviderName': name} for name in self.providers]}
+
+    def describe_user_pool_client(self, UserPoolId, ClientId):
+        return {'UserPoolClient': {'SupportedIdentityProviders': list(self.supported)}}
+
+    def update_user_pool_client(self, **kwargs):
+        self.supported = list(kwargs['SupportedIdentityProviders'])
+        return {'UserPoolClient': {'SupportedIdentityProviders': list(self.supported)}}
+
+    def delete_identity_provider(self, **kwargs):
+        self.providers.pop(kwargs['ProviderName'], None)
+
+
 def _bind_pool(saml_module):
     import boto3
 
-    client = boto3.client('cognito-idp', region_name='us-east-1')
-    pool_id = client.create_user_pool(PoolName='pool')['UserPool']['Id']
-    app = client.create_user_pool_client(
-        UserPoolId=pool_id,
-        ClientName='app',
-        AllowedOAuthFlows=['code'],
-        AllowedOAuthScopes=['openid', 'email', 'profile'],
-        AllowedOAuthFlowsUserPoolClient=True,
-        CallbackURLs=['https://example.com/'],
-        LogoutURLs=['https://example.com/'],
-        SupportedIdentityProviders=['COGNITO'],
-        ExplicitAuthFlows=['ALLOW_REFRESH_TOKEN_AUTH'],
-    )
-    saml_module.USER_POOL_ID = pool_id
-    saml_module.USER_POOL_CLIENT_ID = app['UserPoolClient']['ClientId']
+    client = _FakeCognito()
+    saml_module.USER_POOL_ID = 'us-east-1_testpool'
+    saml_module.USER_POOL_CLIENT_ID = 'test-client'
     saml_module.cognito = client
     saml_module.dynamodb = boto3.resource('dynamodb', region_name='us-east-1')
     return client
