@@ -8,6 +8,7 @@ export default function SamlSettings() {
     const [entityId, setEntityId] = useState('');
     const [loading, setLoading] = useState(true);
     const [creating, setCreating] = useState(false);
+    const [verifying, setVerifying] = useState(null);
     const [error, setError] = useState(null);
     const [success, setSuccess] = useState(null);
 
@@ -24,7 +25,7 @@ export default function SamlSettings() {
 
     const fetchIdps = async () => {
         try {
-            const data = await client.get('/admin/saml/idp');
+            const data = await client.get('/admin/saml/idp', { fresh: true });
             setIdps(data.idps || []);
             setAcsUrl(data.acsUrl || '');
             setEntityId(data.entityId || '');
@@ -60,7 +61,7 @@ export default function SamlSettings() {
             }
 
             const result = await client.post('/admin/saml/idp', payload);
-            setSuccess(`SSO configured for ${emailDomain}! Share the ACS URL and Entity ID with your IdP admin.`);
+            setSuccess(result.message || `Domain ${emailDomain} is pending DNS verification. SSO stays off until the TXT record checks out.`);
             setDisplayName('');
             setEmailDomain('');
             setMetadataUrl('');
@@ -70,6 +71,22 @@ export default function SamlSettings() {
             setError(err.message || 'Failed to create SSO configuration');
         } finally {
             setCreating(false);
+        }
+    };
+
+    const handleVerify = async (idpName) => {
+        setVerifying(idpName);
+        setError(null);
+        setSuccess(null);
+        try {
+            const result = await client.post(`/admin/saml/idp/${encodeURIComponent(idpName)}/verify`, {});
+            setSuccess(result.message || 'Domain verified.');
+            fetchIdps();
+        } catch (err) {
+            setError(err.message || 'Domain verification failed');
+            fetchIdps();
+        } finally {
+            setVerifying(null);
         }
     };
 
@@ -150,12 +167,33 @@ export default function SamlSettings() {
                 ) : (
                     <div className="space-y-3">
                         {idps.map(idp => (
-                            <div key={idp.idpName} className="flex items-center justify-between border border-gray-200 rounded-lg p-4">
-                                <div>
+                            <div key={idp.idpName} className="flex items-start justify-between gap-4 border border-gray-200 rounded-lg p-4">
+                                <div className="min-w-0 flex-1">
                                     <p className="font-semibold text-gray-900">{idp.displayName}</p>
                                     <p className="text-sm text-gray-500">
                                         Domain: <span className="font-mono">{idp.emailDomain}</span> • Provider: <span className="font-mono text-xs">{idp.idpName}</span>
+                                        {' • '}
+                                        <span className={idp.verificationStatus === 'verified' ? 'text-green-700' : 'text-amber-700'}>
+                                            {idp.verificationStatus === 'verified' ? 'Verified' : 'Pending DNS verification'}
+                                        </span>
                                     </p>
+                                    {idp.verificationStatus !== 'verified' && (
+                                        <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                            <p>
+                                                Publish this TXT record at your DNS host. SSO and automatic sign-up stay off until it matches.
+                                            </p>
+                                            <p className="mt-2 font-mono text-xs break-all">Name: {idp.dnsName}</p>
+                                            <p className="font-mono text-xs break-all">Value: {idp.dnsValue}</p>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleVerify(idp.idpName)}
+                                                disabled={verifying === idp.idpName}
+                                                className="mt-2 text-sm font-medium text-amber-900 underline disabled:opacity-50"
+                                            >
+                                                {verifying === idp.idpName ? 'Checking DNS...' : 'Verify domain'}
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                                 <button
                                     onClick={() => handleDelete(idp.idpName)}
@@ -195,7 +233,9 @@ export default function SamlSettings() {
                                 placeholder="e.g. acme.com"
                                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
                             />
-                            <p className="text-xs text-gray-500 mt-1">Users with @{emailDomain || 'domain'} emails will use this IdP</p>
+                            <p className="text-xs text-gray-500 mt-1">
+                                Users at this domain use this IdP only after the DNS TXT record is verified.
+                            </p>
                         </div>
                     </div>
 

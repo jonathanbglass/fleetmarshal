@@ -32,7 +32,7 @@ The quick-create link below is the same template for someone who would rather la
 The template `bootstrap/fleetmarshal-account-bootstrap.json` (the same file as `frontend/public/cf/fleetmarshal-account-bootstrap.json`) creates:
 
 - A GitHub OIDC provider for `token.actions.githubusercontent.com`, unless you set `CreateOidcProvider=false` because the account already has one
-- Role `fleetmarshal-github-deploy`, trusted only for `repo:ORG/REPO` on `main` and on pull requests
+- Role `fleetmarshal-github-deploy`, trusted only for `repo:ORG/REPO:ref:refs/heads/main`. Pull request workflows are not trusted. An existing stack keeps the previous trust until this template is applied again.
 - A state bucket with a customer-managed KMS key, versioning, public access block, access logs, and lifecycle rules for old state versions (90 days) and OpenTofu lock objects (`<key>.tflock`, 7 days). Locking is OpenTofu's native S3 lock file (`use_lockfile`), which is what the deploy workflows already use
 - Role `FleetMarshalInstaller`, trusted by one role ARN plus an external id. It can read the deploy role, the bucket configuration, and the key. It cannot read state objects. A deny blocks every other action
 

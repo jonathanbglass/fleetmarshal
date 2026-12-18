@@ -267,8 +267,13 @@ def seed_invitation(ddb, token='inv-tok-1', email='invitee@test.com',
 
 
 def seed_saml_config(ddb, email_domain='acme.com', tenant_id='t-123',
-                     idp_name='SAML-acme-com', display_name='Acme SSO'):
-    """Seed a SAML IdP config record."""
+                     idp_name='SAML-acme-com', display_name='Acme SSO',
+                     verified=True):
+    """Seed a SAML IdP config record.
+
+    verified=True is an active domain. verified=False is a claim that has
+    not passed the DNS check and must not route SSO.
+    """
     item = {
         'emailDomain': email_domain,
         'tenantId': tenant_id,
@@ -276,6 +281,9 @@ def seed_saml_config(ddb, email_domain='acme.com', tenant_id='t-123',
         'displayName': display_name,
         'createdAt': 1700000000,
         'createdBy': 'admin@test.com',
+        'verificationToken': 'test-token',
+        'idpProvisioned': bool(verified),
+        'verificationStatus': 'verified' if verified else 'pending',
     }
     ddb.Table(ENV_VARS['SAML_CONFIG_TABLE']).put_item(Item=item)
     return item

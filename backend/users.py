@@ -8,6 +8,7 @@ import time
 from botocore.exceptions import ClientError
 from common.audit import log_action as _log_audit_action
 from common.http_cache import cacheable_json
+from saml_domain import jit_tenant_id, saml_idp_name_from_username
 
 dynamodb = boto3.resource('dynamodb')
 ses = boto3.client('ses')
@@ -110,17 +111,14 @@ def create_user_trigger(event, context):
 
         timestamp = int(time.time())
         username = event.get('userName', '')
-        saml_idp_name = None
+        saml_idp_name = saml_idp_name_from_username(username)
 
-        # Detect auth provider from Cognito userName format
+        # Detect auth provider from Cognito userName format.
+        # SAML-provider_subject is the Cognito form. saml_provider_subject is the older form.
         if 'Google' in username:
             auth_provider = 'google'
-        elif username.startswith('saml_') or username.startswith('SAML_'):
+        elif saml_idp_name or username.startswith('saml_') or username.startswith('SAML_'):
             auth_provider = 'saml'
-            # userName format: "saml_ProviderName_uniqueId" or "SAML-domain-com_uniqueId"
-            parts = username.split('_', 2)
-            if len(parts) >= 2:
-                saml_idp_name = parts[1]
         else:
             auth_provider = 'cognito'
 
@@ -156,32 +154,14 @@ def create_user_trigger(event, context):
             _notify_new_signup(email, auth_provider, 'invitation', tenant_id, role)
 
         elif auth_provider == 'saml':
-            # SAML federated user — auto-join via domain→tenant mapping
+            # Join only a verified domain row whose IdP matches this login.
             email_domain = email.split('@')[1] if '@' in email else None
             tenant_id = None
-
-            if email_domain:
+            try:
                 saml_config_table = dynamodb.Table(os.environ.get('SAML_CONFIG_TABLE', 'fleetmarshal-saml-config-dev'))
-                try:
-                    config = saml_config_table.get_item(Key={'emailDomain': email_domain})
-                    if 'Item' in config:
-                        tenant_id = config['Item']['tenantId']
-                except Exception as e:
-                    print(f"Error looking up SAML config: {e}")
-
-            if not tenant_id and saml_idp_name:
-                # Fallback: scan by idpName
-                saml_config_table = dynamodb.Table(os.environ.get('SAML_CONFIG_TABLE', 'fleetmarshal-saml-config-dev'))
-                try:
-                    resp = saml_config_table.scan(
-                        FilterExpression='idpName = :n',
-                        ExpressionAttributeValues={':n': saml_idp_name}
-                    )
-                    items = resp.get('Items', [])
-                    if items:
-                        tenant_id = items[0]['tenantId']
-                except Exception as e:
-                    print(f"Error scanning SAML config by idpName: {e}")
+                tenant_id = jit_tenant_id(saml_config_table, email_domain, saml_idp_name)
+            except Exception as e:
+                print(f"Error looking up SAML config: {e}")
 
             if tenant_id:
                 users_table.put_item(

@@ -57,3 +57,48 @@ def test_member_templates_trust_fleetmarshal_role_and_scope_config_iam():
         create_block = text[create_at:next_sid]
         assert "Resource: '*'" not in create_block
         assert 'FleetMarshal-ConfigRecorderRole' in create_block
+
+
+def _statement(text, sid):
+    start = text.index(sid)
+    next_statement = text.find('statement {', start)
+    next_dynamic = text.find('dynamic "statement"', start)
+    ends = [pos for pos in (next_statement, next_dynamic) if pos != -1]
+    return text[start:min(ends)] if ends else text[start:]
+
+
+def test_lambda_assume_role_is_only_the_customer_management_role():
+    """Lambda calls AssumeRole for the connection role only.
+
+    FleetMarshal-SecurityRemediation is a second hop made with
+    FleetMarshalRole's credentials. svcFleetMarshal is assumed by the
+    policies pipeline role, not by this Lambda role. OrganizationAccountAccessRole
+    appears inside an SCP document and is not assumed.
+    """
+    text = (REPO_ROOT / 'infra' / 'iam.tf').read_text()
+    block = _statement(text, 'AssumeCustomerRoles')
+    assert 'arn:aws:iam::*:role/FleetMarshalRole' in block
+    assert 'resources = ["*"]' not in block
+    assert '"*"' not in block
+    assert 'FleetMarshal-SecurityRemediation' not in block
+    assert 'svcFleetMarshal' not in block
+    assert 'OrganizationAccountAccessRole' not in block
+
+
+def test_pipeline_organizations_read_cannot_write_policies():
+    """SCP writes run as FleetMarshalRole via providers.tf assume_role."""
+    text = (REPO_ROOT / 'infrastructure' / 'oidc' / 'main.tf').read_text()
+    start = text.index('name = "OrganizationsRead"')
+    block = text[start:text.index('data "aws_caller_identity"', start)]
+    for action in (
+        'organizations:CreatePolicy',
+        'organizations:UpdatePolicy',
+        'organizations:AttachPolicy',
+        'organizations:DetachPolicy',
+        'organizations:DeletePolicy',
+    ):
+        assert action not in block
+    assert 'organizations:ListAccounts' in block
+    assert 'organizations:DescribeOrganization' in block
+    assert 'organizations:ListPolicies' in block
+    assert 'assume_role' in (REPO_ROOT / 'backend' / 'policy_generator.py').read_text()
