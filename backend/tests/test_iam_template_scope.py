@@ -57,3 +57,22 @@ def test_member_templates_trust_fleetmarshal_role_and_scope_config_iam():
         create_block = text[create_at:next_sid]
         assert "Resource: '*'" not in create_block
         assert 'FleetMarshal-ConfigRecorderRole' in create_block
+
+
+def test_pipeline_organizations_read_cannot_write_policies():
+    """SCP writes run as FleetMarshalRole via providers.tf assume_role."""
+    text = (REPO_ROOT / 'infrastructure' / 'oidc' / 'main.tf').read_text()
+    start = text.index('name = "OrganizationsRead"')
+    block = text[start:text.index('data "aws_caller_identity"', start)]
+    for action in (
+        'organizations:CreatePolicy',
+        'organizations:UpdatePolicy',
+        'organizations:AttachPolicy',
+        'organizations:DetachPolicy',
+        'organizations:DeletePolicy',
+    ):
+        assert action not in block
+    assert 'organizations:ListAccounts' in block
+    assert 'organizations:DescribeOrganization' in block
+    assert 'organizations:ListPolicies' in block
+    assert 'assume_role' in (REPO_ROOT / 'backend' / 'policy_generator.py').read_text()

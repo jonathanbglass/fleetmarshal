@@ -150,6 +150,10 @@ resource "aws_iam_role_policy" "cross_account" {
 }
 
 # --- Policy: Organizations Read (for account discovery) ---
+# SCP create, update, attach, detach, and delete run as the customer
+# management role. providers.tf assume_role sends those calls to
+# FleetMarshalRole, whose template already allows them. This role is not
+# in the customer organization, so it does not get those write actions.
 
 resource "aws_iam_role_policy" "organizations" {
   name = "OrganizationsRead"
@@ -167,11 +171,6 @@ resource "aws_iam_role_policy" "organizations" {
           "organizations:ListRoots",
           "organizations:ListOrganizationalUnitsForParent",
           "organizations:ListAccountsForParent",
-          "organizations:CreatePolicy",
-          "organizations:UpdatePolicy",
-          "organizations:AttachPolicy",
-          "organizations:DetachPolicy",
-          "organizations:DeletePolicy",
           "organizations:ListPolicies",
         ]
         Resource = "*"
