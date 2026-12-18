@@ -145,7 +145,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"dry-run: wrote {output_dir / 'digest.md'}")
         return 0
 
-    assert github is not None
+    if github is None:
+        print("GITHUB_TOKEN and GITHUB_REPOSITORY are required to file an issue.", file=sys.stderr)
+        return 1
     try:
         ref = publish_live(
             dry_run=False,

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
+import re
+import subprocess  # git clone uses a fixed argv list and shell is not used  # nosec B404
 import tempfile
 import urllib.parse
 import urllib.request
@@ -15,16 +16,20 @@ from aws_change_tracker.items import ChangeItem
 
 USER_AGENT = "fleetmarshal-aws-change-tracker"
 _RESPONSE_LIMIT = 5_000_000
+_TAG = re.compile(r"[A-Za-z0-9._-]{1,128}\Z")
 
 
 def http_get(url: str, *, token: str | None = None, timeout: int = 60) -> str:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https":
+        raise ValueError("refusing a non-https URL")
     headers = {"User-Agent": USER_AGENT}
-    host = urllib.parse.urlsplit(url).hostname or ""
+    host = parsed.hostname or ""
     if token and host == "api.github.com":
         headers["Authorization"] = f"Bearer {token}"
         headers["Accept"] = "application/vnd.github+json"
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    request = urllib.request.Request(url, headers=headers)  # noqa: S310 - scheme checked above  # nosec B310
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - scheme checked above  # nosec B310
         data = response.read(_RESPONSE_LIMIT + 1)
     if len(data) > _RESPONSE_LIMIT:
         raise RuntimeError(f"response exceeded {_RESPONSE_LIMIT} bytes")
@@ -42,6 +47,8 @@ def list_botocore_tags(token: str | None = None) -> list[str]:
 
 
 def clone_botocore_data(tag: str, dest: Path) -> Path:
+    if _TAG.fullmatch(tag) is None:
+        raise RuntimeError("refusing botocore tag")
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
     _git(
@@ -76,7 +83,7 @@ def diff_botocore_tags(old: str, new: str) -> list[ChangeItem]:
 
 def _git(args: list[str], env: dict) -> None:
     try:
-        subprocess.run(args, check=True, timeout=600, env=env, capture_output=True, text=True)
+        subprocess.run(args, check=True, timeout=600, env=env, capture_output=True, text=True)  # noqa: S603 - argv list, tag is validated, shell is not used  # nosec B603
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or exc.stdout or "").strip().splitlines()
         tail = detail[-1][:200] if detail else "git failed"

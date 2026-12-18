@@ -7,6 +7,7 @@ invoking CloudAuditor's existing query and report-generator Lambdas.
 import base64
 import json
 import os
+import urllib.parse
 import urllib.request
 import boto3
 from common.utils import get_user_tenant
@@ -271,14 +272,18 @@ def generate_report(event, context):
     }
 
     if download_url:
-        try:
-            with urllib.request.urlopen(download_url) as resp:
-                file_bytes = resp.read()
-            response_body['fileContent'] = base64.b64encode(file_bytes).decode('ascii')
-            response_body['fileName'] = result.get('file_name', 'FleetMarshal_Report.xlsx')
-        except Exception as e:
-            print(f'[WARN] Failed to proxy file content: {e}')
-            # Frontend falls back to downloadUrl if fileContent missing
+        parsed = urllib.parse.urlparse(download_url)
+        if parsed.scheme != "https":
+            print('[WARN] Refusing to proxy a non-https report URL')
+        else:
+            try:
+                with urllib.request.urlopen(download_url) as resp:  # noqa: S310 - scheme checked above  # nosec B310
+                    file_bytes = resp.read()
+                response_body['fileContent'] = base64.b64encode(file_bytes).decode('ascii')
+                response_body['fileName'] = result.get('file_name', 'FleetMarshal_Report.xlsx')
+            except Exception as e:
+                print(f'[WARN] Failed to proxy file content: {e}')
+                # Frontend falls back to downloadUrl if fileContent missing
 
     return _cors_response(200, response_body)
 

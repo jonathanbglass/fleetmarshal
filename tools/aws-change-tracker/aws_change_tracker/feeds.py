@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import urllib.parse
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # fixed AWS RSS URL; a DTD is rejected before parse  # nosec B405
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
@@ -47,7 +47,11 @@ def parse_rss(
     if threshold.tzinfo is None:
         threshold = threshold.replace(tzinfo=timezone.utc)
 
-    root = ET.fromstring(xml_text)
+    # ElementTree does not load external entities, and a DTD is still rejected
+    # so a tampered feed cannot expand entities. http_get caps the body size.
+    if "<!DOCTYPE" in xml_text.upper() or "<!ENTITY" in xml_text.upper():
+        raise ValueError("RSS feed contains a DTD")
+    root = ET.fromstring(xml_text)  # noqa: S314 - DTD rejected above  # nosec B314
     items: list[ChangeItem] = []
     newest: datetime | None = None
     for node in root.findall(".//item"):

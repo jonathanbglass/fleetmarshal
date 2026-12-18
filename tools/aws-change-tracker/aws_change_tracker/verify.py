@@ -33,8 +33,8 @@ def verify_url(url: str, *, allowed_for_item: list[str], opener=None) -> bool:
     """Return True when `url` is on the item, on the host allowlist, and responds."""
     if not citation_allowed_for_item(url, allowed_for_item):
         return False
-    open_fn = opener or urllib.request.urlopen
-    request = urllib.request.Request(
+    open_fn = opener or urllib.request.urlopen  # noqa: S310 - caller already requires https and an allowlisted host
+    request = urllib.request.Request(  # noqa: S310 - https allowlist is checked before this call
         normalize_citation(url),
         headers={"User-Agent": "fleetmarshal-aws-change-tracker"},
         method="GET",

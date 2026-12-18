@@ -158,9 +158,9 @@ def publish_live(*, dry_run: bool, client: GitHubClient, state_number: int | Non
 
 def _urllib_transport(method: str, url: str, body: dict | None, headers: dict):
     data = None if body is None else json.dumps(body).encode("utf-8")
-    request = urllib.request.Request(url, data=data, headers=headers, method=method)
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)  # noqa: S310 - https://api.github.com only  # nosec B310
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - https://api.github.com only  # nosec B310
             raw = response.read().decode("utf-8")
             payload = json.loads(raw) if raw else {}
             return response.status, payload

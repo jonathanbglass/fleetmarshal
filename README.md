@@ -315,6 +315,15 @@ cd frontend
 npm ci
 ```
 
+Optional pre-commit hooks. These run gitleaks, ruff, bandit, and actionlint before each commit:
+
+```bash
+python3 -m pip install pre-commit
+pre-commit install
+```
+
+GitHub Actions runs those checks, plus Trivy, pip-audit, and zizmor, on pull requests and on pushes to `main` (`.github/workflows/security.yml`).
+
 ### 2. Run the API and the UI locally
 
 `python3 local_api.py` serves the API on port 3000 and sets `IS_OFFLINE`. Some handlers then read JSON files in `backend/` instead of DynamoDB. Handlers without that branch still call AWS, so those routes need real credentials or they fail.
@@ -402,4 +411,4 @@ FleetMarshal is licensed under the Apache License, Version 2.0. Copyright 2026 J
 
 ## Security
 
-Do not commit `.env` files, Terraform state, `terraform.tfvars` with real values, or AWS account identifiers. `.gitignore` ignores `.env`, `*.tfstate`, and `*.tfvars`. If you find a credential, rotate it. This repository is one cleaned commit and does not include earlier development history.
+Do not commit `.env` files, Terraform state, `terraform.tfvars` with real values, or AWS account identifiers. `.gitignore` ignores `.env`, `*.tfstate`, and `*.tfvars`. If you find a credential, rotate it. This repository is one cleaned commit and does not include earlier development history. Pull requests and pushes to `main` run `.github/workflows/security.yml`.

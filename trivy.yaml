@@ -1,0 +1,20 @@
+# OpenTofu is scanned with the Terraform misconfig checks. CloudFormation
+# templates under infrastructure/ and installer/bootstrap/ use the
+# CloudFormation checks. Accepted current findings are listed in
+# .trivyignore.yaml, one check and path at a time, so the same check still
+# fails in any other file.
+exit-code: 1
+ignorefile: .trivyignore.yaml
+scan:
+  disable-telemetry: true
+  skip-dirs:
+    - frontend/node_modules
+    - frontend-v2/node_modules
+    - "**/.terraform"
+    - infra/build
+misconfiguration:
+  scanners:
+    - terraform
+    - cloudformation
+  terraform:
+    exclude-downloaded-modules: true

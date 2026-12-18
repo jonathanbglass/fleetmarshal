@@ -403,7 +403,7 @@ class Completed:
 
 def command(argv=None):
     import argparse
-    import subprocess
+    import subprocess  # version checks pass a fixed argv list and shell is not used  # nosec B404
 
     parser = argparse.ArgumentParser(
         prog="installer preflight",
@@ -431,7 +431,7 @@ def command(argv=None):
 
     def run(cmd):
         try:
-            completed = subprocess.run(cmd, capture_output=True, text=True)
+            completed = subprocess.run(cmd, capture_output=True, text=True)  # noqa: S603 - argv lists are tofu, aws, and gh version checks  # nosec B603
         except FileNotFoundError:
             return Completed(127, "", f"{cmd[0]} not found")
         return completed

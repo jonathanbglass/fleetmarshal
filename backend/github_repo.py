@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import os
-import subprocess
+import subprocess  # openssl is a fixed argv list and shell is not used  # nosec B404
 import tempfile
 import time
 import uuid
@@ -221,7 +221,7 @@ def default_request(method: str, path: str, token: str, body=None):
         method=method,
     )
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310 - https://api.github.com only  # nosec B310
             raw = response.read().decode("utf-8")
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
@@ -252,8 +252,8 @@ def _rs256(private_key_pem: str, payload: bytes) -> bytes:
         handle.write(private_key_pem)
         handle.close()
         os.chmod(handle.name, 0o600)
-        proc = subprocess.run(
-            ["openssl", "dgst", "-sha256", "-sign", handle.name],
+        proc = subprocess.run(  # noqa: S603  # nosec B603 B607
+            ["openssl", "dgst", "-sha256", "-sign", handle.name],  # noqa: S607 - fixed argv, shell is not used  # nosec B607
             input=payload,
             capture_output=True,
             check=False,

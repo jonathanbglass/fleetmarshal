@@ -1316,12 +1316,14 @@ def _tfc_get(url: str, token: str) -> dict:
     import urllib.error
     import urllib.request
 
-    request = urllib.request.Request(url, headers={
+    if not url.startswith("https://"):
+        raise PipelineError("terraform cloud URL must be https")
+    request = urllib.request.Request(url, headers={  # noqa: S310 - scheme checked above  # nosec B310
         "Authorization": f"Bearer {token}",
         "Accept": "application/vnd.api+json",
     })
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with urllib.request.urlopen(request, timeout=15) as response:  # noqa: S310 - scheme checked above  # nosec B310
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise PipelineError(f"terraform cloud http {exc.code}") from exc

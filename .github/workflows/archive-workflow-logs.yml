@@ -4,7 +4,9 @@ name: Archive workflow logs
 # An in-job step cannot download that job's finished logs. This follow-up can.
 # The OIDC subject is the default branch, which the deploy role trust allows for main.
 on:
-  workflow_run:
+  # Archives logs of completed deploy runs. The checkout is this repository's
+  # default branch. The head SHA is recorded as metadata and is not executed.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows:
       - Deploy Backend
       - Deploy Frontend
@@ -20,6 +22,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Skip when archiving is disabled or the role is unset
         id: gate

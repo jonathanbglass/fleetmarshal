@@ -3,6 +3,8 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from aws_change_tracker.feeds import (
     CONFIG_PAGE,
     SECURITYHUB_PAGE,
@@ -13,6 +15,16 @@ from aws_change_tracker.feeds import (
 )
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def test_parse_rss_rejects_a_dtd():
+    with pytest.raises(ValueError, match="DTD"):
+        parse_rss(
+            "<!DOCTYPE foo [<!ENTITY xxe 'no'>]><rss></rss>",
+            cursor=None,
+            now=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            lookback_days=1,
+        )
 
 
 def test_parse_rss_respects_cursor_and_requires_https():
