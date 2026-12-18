@@ -16,6 +16,8 @@ backend/.pytest_cache/
 node_modules/
 frontend/dist/
 frontend/dist-ssr/
+frontend-v2/dist/
+frontend-v2/dist-ssr/
 frontend/.env
 frontend/.env.local
 frontend/.env.*.local
