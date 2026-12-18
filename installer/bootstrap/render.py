@@ -572,12 +572,11 @@ def render_template():
                                 "Condition": {
                                     "StringEquals": {
                                         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-                                    },
-                                    "StringLike": {
-                                        "token.actions.githubusercontent.com:sub": [
-                                            {"Fn::Sub": "repo:${GitHubOrg}/${GitHubRepo}:ref:refs/heads/main"},
-                                            {"Fn::Sub": "repo:${GitHubOrg}/${GitHubRepo}:pull_request"},
-                                        ],
+                                        # pull_request subjects are not trusted. A same-repo pull
+                                        # request can change the workflow that receives the token.
+                                        "token.actions.githubusercontent.com:sub": {
+                                            "Fn::Sub": "repo:${GitHubOrg}/${GitHubRepo}:ref:refs/heads/main"
+                                        },
                                     },
                                 },
                             },
